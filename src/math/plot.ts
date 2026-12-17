@@ -1,5 +1,5 @@
 import type { Grid } from '../core/grid';
-import { theme, type Style } from '../core/theme';
+import { theme, type CurveColor, type Style } from '../core/theme';
 import type { Curve, ImplicitCurve } from './compile';
 import { MarchingSquares } from './marching-squares';
 import { formatTick, niceStep, ticks, type View } from './view';
@@ -9,6 +9,7 @@ export type { View } from './view';
 export interface PlotOptions {
   context?: PlotContext;
   style?: Style;
+  color?: CurveColor;
   ramp?: string;
   strokeWidth?: number;
 }
@@ -118,7 +119,8 @@ class Coverage {
     }
   }
 
-  flush(grid: Grid, style: Style, ramp: string): void {
+  flush(grid: Grid, options: PlotOptions): void {
+    const { style = 'fg', ramp = theme.ramp, color } = options;
     const { mask, width } = this;
     const top = ramp.length - 1;
     for (let row = this.rowFrom; row <= this.rowTo; row++) {
@@ -129,7 +131,7 @@ class Coverage {
         const level = Math.round((bitCount(m) / (SUBSAMPLES * SUBSAMPLES)) * top);
         if (level === 0) continue;
         const below = ramp.indexOf(grid.chars[row * width + col] ?? ' ');
-        grid.set(col, row, ramp.charAt(Math.max(level, below)), style);
+        grid.set(col, row, ramp.charAt(Math.max(level, below)), style, color);
       }
     }
     this.colTo = -1;
@@ -244,7 +246,7 @@ function trace(
     ay = by;
   }
   if (joining) coverage.stroke(sx, sy, ex, ey);
-  coverage.flush(grid, options.style ?? 'fg', options.ramp ?? theme.ramp);
+  coverage.flush(grid, options);
 }
 
 function projector(grid: Grid, view: View): (x: number, y: number, out: Float64Array) => void {
@@ -318,7 +320,7 @@ function plotImplicit(grid: Grid, curve: ImplicitCurve, t: number, view: View, o
     (x, y) => curve.f(view.xMin + x * dx, view.yMax - y * dy, t),
     (x0, y0, x1, y1) => coverage.stroke(x0 / SUBSAMPLES, y0 * aspect, x1 / SUBSAMPLES, y1 * aspect),
   );
-  coverage.flush(grid, options.style ?? 'fg', options.ramp ?? theme.ramp);
+  coverage.flush(grid, options);
 }
 
 export function plotCurve(

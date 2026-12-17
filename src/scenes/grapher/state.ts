@@ -1,3 +1,4 @@
+import { swatches, type CurveColor, type ThemeName } from '../../core/theme';
 import { compile, DEFAULT_PARAM_VALUE, type Curve } from '../../math/compile';
 import type { ExpressionError } from '../../math/lexer';
 import { DEFAULT_RANGE } from '../../math/plot';
@@ -16,6 +17,7 @@ export type SliderPatch = Partial<Pick<Slider, 'value' | 'min' | 'max' | 'step' 
 
 export interface Expression {
   readonly id: number;
+  color: CurveColor;
   source: string;
   curve: Curve | undefined;
   error: ExpressionError | undefined;
@@ -27,6 +29,7 @@ export const SWEEP_SECONDS = 8;
 
 export class GrapherState {
   readonly expressions: Expression[] = [];
+  theme: ThemeName = 'paper';
   sliders: Slider[] = [];
   selectedId: number | undefined;
 
@@ -38,7 +41,9 @@ export class GrapherState {
   }
 
   add(source = ''): Expression {
+    const unused = swatches.find((color) => !this.expressions.some((item) => item.color === color));
     const expression: Expression = {
+      color: unused ?? swatches[this.expressions.length % swatches.length]!,
       id: this.nextId++,
       source: '',
       curve: undefined,

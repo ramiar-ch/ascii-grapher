@@ -1,4 +1,5 @@
 import './grapher-panel.css';
+import { contrast, curveColor, parseHex, parseTheme, swatches, themes, type ThemeName } from '../core/theme';
 import { evaluateConstant } from '../math/compile';
 import { formatError } from '../math/lexer';
 import type { GrapherScene } from '../scenes/grapher';
@@ -81,7 +82,12 @@ export interface GrapherPanel {
   dispose(): void;
 }
 
-export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, togglePlay: () => void): GrapherPanel {
+export function mountGrapherPanel(
+  host: HTMLElement,
+  scene: GrapherScene,
+  togglePlay: () => void,
+  chooseTheme: (name: ThemeName) => void = (name) => { scene.state.theme = name; },
+): GrapherPanel {
   const { state } = scene;
   const prefix = `grapher-${nextPanelId++}`;
   const rows = new Map<number, Row>();
@@ -92,8 +98,28 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
   const reset = el('button', 'panel-button', { type: 'button' }, ['Reset view']);
   const list = el('ol', 'expressions');
   const add = el('button', 'add-expression', { type: 'button' }, ['+ Add expression']);
+  const scheme = el('select', 'theme-select', { 'aria-label': 'Theme' }, Object.entries(themes).map(([value, palette]) =>
+    el('option', '', { value }, [palette.name])));
+  const actions = el('div', 'panel-actions', {}, [add, el('label', 'theme-label', {}, [
+    el('span', '', {}, ['Theme']), scheme,
+  ])]);
+  const hex = el('input', 'curve-hex', {
+    ...TEXT_INPUT, 'aria-label': 'Custom hex colour', 'aria-describedby': `${prefix}-colour-note`,
+  });
+  const note = el('div', 'colour-note', { id: `${prefix}-colour-note`, 'aria-live': 'polite' });
+  const buttons = swatches.map((color) => {
+    const title = color === 'accent' ? 'Theme accent' : color[0]!.toUpperCase() + color.slice(1);
+    const button = el('button', 'swatch', { type: 'button', 'aria-label': title, title });
+    button.addEventListener('click', () => {
+      if (!state.selected) return;
+      state.selected.color = color;
+      renderColors();
+    });
+    return button;
+  });
+  const colors = el('div', 'curve-colours', { role: 'group' }, [...buttons, hex, note]);
   const sliders = el('div', 'sliders');
-  const body = el('div', 'panel-body', { id: `${prefix}-body` }, [list, add, sliders]);
+  const body = el('div', 'panel-body', { id: `${prefix}-body` }, [list, colors, actions, sliders]);
   const panel = el('aside', 'panel', { 'aria-label': scene.title }, [
     el('div', 'panel-head', {}, [el('h1', '', {}, [toggle]), playback, reset]),
     body,
@@ -107,6 +133,55 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
   toggle.addEventListener('click', () => setOpen(body.hidden !== false));
   playback.addEventListener('click', togglePlay);
   reset.addEventListener('click', () => scene.resetView());
+
+  let displayedTheme: ThemeName;
+  let displayedSelection: number | undefined;
+  let displayedColor: Expression['color'] | undefined;
+  const renderColors = (): void => {
+    const { selected, theme } = state;
+    displayedTheme = theme;
+    displayedSelection = selected?.id;
+    displayedColor = selected?.color;
+    scheme.value = theme;
+    colors.hidden = !selected;
+    if (!selected) return;
+    for (const expression of state.expressions) {
+      rows.get(expression.id)?.item.style.setProperty('--curve', curveColor(expression.color, theme));
+    }
+    colors.setAttribute('aria-label', `Colour for expression ${state.expressions.indexOf(selected) + 1}`);
+    buttons.forEach((button, index) => {
+      const color = swatches[index]!;
+      button.style.setProperty('--curve', themes[theme][color]);
+      button.setAttribute('aria-pressed', String(selected.color === color));
+    });
+    const value = curveColor(selected.color, theme);
+    hex.value = value;
+    setInvalid(hex, false);
+    const lowContrast = contrast(value, themes[theme].background) < 4.5;
+    list.classList.toggle('low-contrast', lowContrast);
+    note.textContent = lowContrast
+      ? `Low contrast on ${themes[theme].name}. Choose a swatch for better visibility.` : '';
+  };
+  scheme.addEventListener('change', () => {
+    const name = parseTheme(scheme.value);
+    if (name) chooseTheme(name);
+    renderColors();
+  });
+  const applyHex = (): void => {
+    const color = parseHex(hex.value);
+    if (!color || !state.selected) {
+      setInvalid(hex, true);
+      note.textContent = 'Use three or six hex digits, such as #2A65AF.';
+      return;
+    }
+    state.selected.color = color;
+    renderColors();
+  };
+  hex.addEventListener('change', applyHex);
+  hex.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') applyHex();
+    if (event.key === 'Escape') renderColors();
+  });
 
   const createRow = (expression: Expression): Row => {
     const { id } = expression;
@@ -204,6 +279,7 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
       row.caret.textContent = error ? ' '.repeat(Math.max(0, error.column - 1)) + '^' : '';
       row.message.textContent = error ? formatError(error) : '';
     });
+    renderColors();
   };
 
   const createSliderRow = (slider: Slider): SliderRow => {
@@ -301,7 +377,7 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
       playback.textContent = playing ? 'Pause' : 'Play';
     },
     sync() {
-      let stale = rows.size !== state.expressions.length;
+      let stale = rows.size !== state.expressions.length || displayedSelection !== state.selectedId;
       for (const expression of state.expressions) {
         const row = rows.get(expression.id);
         row?.syncRange();
@@ -315,6 +391,8 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
       if (stale) {
         renderExpressions();
         renderSliders();
+      } else if (displayedTheme !== state.theme || displayedColor !== state.selected?.color) {
+        renderColors();
       }
       for (const slider of state.sliders) {
         const row = sliderRows.get(slider.name);

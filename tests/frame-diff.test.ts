@@ -9,6 +9,18 @@ function changes(diff: FrameDiff, grid: Grid): string[] {
 }
 
 describe('FrameDiff', () => {
+  it('repaints just the affected glyphs when a paused curve changes ink', () => {
+    const diff = new FrameDiff();
+    const grid = new Grid(2, 1);
+    grid.set(0, 0, '*', 'accent', 'blue');
+    grid.set(1, 0, '#', 'fg', 'teal');
+    diff.begin(grid);
+    changes(diff, grid);
+    grid.set(0, 0, '*', 'accent', '#123ABC');
+    expect(changes(diff, grid)).toEqual(['0,0,*,#123ABC']);
+    expect(changes(diff, grid)).toEqual([]);
+  });
+
   it('asks for a full repaint on the first frame and visits only inked cells', () => {
     const diff = new FrameDiff();
     const grid = new Grid(3, 2);

@@ -58,11 +58,13 @@ export function createGrapherScene(preset: Preset = DEFAULT_GRAPH): GrapherScene
       const view = viewOf(current(), viewport);
       drawAxes(grid, view);
       const selected = state.selected;
-      for (const { id, curve, range } of state.expressions) {
-        if (curve && id !== selected?.id) plotCurve(grid, curve, time, view, { context, range });
+      for (const { id, curve, range, color } of state.expressions) {
+        if (curve && id !== selected?.id) plotCurve(grid, curve, time, view, { context, range, color });
       }
       if (selected?.curve) {
-        plotCurve(grid, selected.curve, time, view, { context, range: selected.range, style: 'accent' });
+        plotCurve(grid, selected.curve, time, view, {
+          context, range: selected.range, color: selected.color, style: 'accent',
+        });
       }
       drawTickLabels(grid, view);
       if (selected?.curve) {

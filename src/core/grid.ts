@@ -1,4 +1,4 @@
-import type { Style } from './theme';
+import type { Ink, Style } from './theme';
 
 export interface Cell {
   char: string;
@@ -11,6 +11,8 @@ export class Grid {
   cellAspect = 2;
   chars: string[] = [];
   styles: Style[] = [];
+  // Selection determines a cell's role, not the curve's chosen ink.
+  inks: Ink[] = [];
 
   constructor(width: number, height: number) {
     this.resize(width, height);
@@ -22,22 +24,25 @@ export class Grid {
     const size = this.width * this.height;
     this.chars = new Array<string>(size).fill(' ');
     this.styles = new Array<Style>(size).fill('fg');
+    this.inks = new Array<Ink>(size).fill('fg');
   }
 
   clear(): void {
     this.chars.fill(' ');
     this.styles.fill('fg');
+    this.inks.fill('fg');
   }
 
   inBounds(x: number, y: number): boolean {
     return x >= 0 && y >= 0 && x < this.width && y < this.height;
   }
 
-  set(x: number, y: number, char: string, style: Style = 'fg'): void {
+  set(x: number, y: number, char: string, style: Style = 'fg', ink: Ink = style): void {
     if (!this.inBounds(x, y)) return;
     const i = y * this.width + x;
     this.chars[i] = char;
     this.styles[i] = style;
+    this.inks[i] = ink;
   }
 
   get(x: number, y: number): Cell | undefined {
@@ -48,7 +53,8 @@ export class Grid {
 
   text(x: number, y: number, text: string, style: Style = 'fg'): void {
     let col = x;
-    for (const char of text) this.set(col++, y, char, style);
+    const ink = style === 'grid' ? 'label' : style;
+    for (const char of text) this.set(col++, y, char, style, ink);
   }
 
   toString(): string {

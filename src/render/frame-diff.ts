@@ -1,11 +1,11 @@
 import type { Grid } from '../core/grid';
-import type { Style } from '../core/theme';
+import type { Ink } from '../core/theme';
 
-export type CellVisitor = (x: number, y: number, char: string, style: Style) => void;
+export type CellVisitor = (x: number, y: number, char: string, ink: Ink) => void;
 
 export class FrameDiff {
   private chars: string[] = [];
-  private styles: Style[] = [];
+  private inks: Ink[] = [];
   private width = -1;
   private stale = true;
 
@@ -17,24 +17,24 @@ export class FrameDiff {
     const size = grid.width * grid.height;
     if (!this.stale && this.width === grid.width && this.chars.length === size) return false;
     this.chars = new Array<string>(size).fill(' ');
-    this.styles = new Array<Style>(size).fill('fg');
+    this.inks = new Array<Ink>(size).fill('fg');
     this.width = grid.width;
     this.stale = false;
     return true;
   }
 
   each(grid: Grid, visit: CellVisitor): void {
-    const { chars, styles } = this;
+    const { chars, inks } = this;
     const { width, height } = grid;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
         const char = grid.chars[i] ?? ' ';
-        const style = grid.styles[i] ?? 'fg';
-        if (char === chars[i] && (char === ' ' || style === styles[i])) continue;
+        const ink = grid.inks[i] ?? 'fg';
+        if (char === chars[i] && (char === ' ' || ink === inks[i])) continue;
         chars[i] = char;
-        styles[i] = style;
-        visit(x, y, char, style);
+        inks[i] = ink;
+        visit(x, y, char, ink);
       }
     }
   }

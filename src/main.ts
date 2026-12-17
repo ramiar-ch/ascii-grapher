@@ -3,7 +3,7 @@ import { AdaptiveQuality, baseColumns } from './core/adaptive';
 import { Grid } from './core/grid';
 import { Loop } from './core/loop';
 import { SceneRunner } from './core/runner';
-import { theme } from './core/theme';
+import { parseTheme, theme, type ThemeName } from './core/theme';
 import { CanvasRenderer } from './render/canvas-renderer';
 import type { GridLayout } from './render/renderer';
 import { createGrapherScene, isGrapherScene } from './scenes/grapher';
@@ -28,7 +28,30 @@ function boot(host: HTMLElement): void {
   if (import.meta.env.MODE === 'test') {
     Object.defineProperty(canvas, 'readGrid', { value: () => grid.toString() });
   }
-  const debug = new URLSearchParams(location.search).has('debug');
+  const query = new URLSearchParams(location.search);
+  const debug = query.has('debug');
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const requested = parseTheme(query.get('theme'));
+  const applyTheme = (name: ThemeName): void => {
+    scene.state.theme = name;
+    host.dataset.theme = name;
+    renderer.setTheme(name);
+  };
+  const followSystem = () => applyTheme(dark.matches ? 'terminal' : 'paper');
+  if (requested) applyTheme(requested);
+  else {
+    followSystem();
+    dark.addEventListener('change', followSystem);
+  }
+  const chooseTheme = (name: ThemeName): void => {
+    dark.removeEventListener('change', followSystem);
+    applyTheme(name);
+    if (host.matches('main.grapher')) {
+      const url = new URL(location.href);
+      url.searchParams.set('theme', name);
+      history.replaceState(history.state, '', url);
+    }
+  };
   const targetFps = matchMedia('(pointer: coarse)').matches ? 30 : 60;
   const adaptive = new AdaptiveQuality({ targetFps });
   let needsResize = false;
@@ -51,7 +74,7 @@ function boot(host: HTMLElement): void {
     panel.setPlaying(playing);
     overlay.update(reducedMotion() && !playing);
   };
-  const panel = mountGrapherPanel(host, scene, () => setPlaying(!runner.playing));
+  const panel = mountGrapherPanel(host, scene, () => setPlaying(!runner.playing), chooseTheme);
   const overlay = mountPlayOverlay(host, () => setPlaying(true));
   const reducedMotion = watchReducedMotion((reduced) => setPlaying(!reduced));
   setPlaying(!reducedMotion());

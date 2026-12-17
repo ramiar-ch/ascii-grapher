@@ -1,9 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { Grid } from '../src/core/grid';
-import { styleColor, theme } from '../src/core/theme';
+import { contrast, parseHex, parseTheme, styleColor, swatches, theme, themes } from '../src/core/theme';
 import { createGrapherScene, displayExpression, INITIAL_EXPRESSION } from '../src/scenes/grapher';
 
 describe('theme', () => {
+  it('measures WCAG contrast on both sides of the 4.5:1 threshold', () => {
+    expect(contrast('#000000', '#FFFFFF')).toBe(21);
+    expect(contrast('#FFFFFF', '#777777')).toBeCloseTo(4.478, 3);
+    expect(contrast('#767676', '#FFFFFF')).toBeGreaterThan(4.5);
+  });
+
+  it.each(Object.values(themes))('keeps labels, UI text and eight distinct inks readable on $name', (palette) => {
+    const inks = swatches.map((color) => palette[color]);
+    expect(new Set(inks).size).toBe(8);
+    for (const color of [palette.foreground, palette.label, ...inks]) {
+      expect(contrast(color, palette.background)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('recognises only supported names and opaque hex colours', () => {
+    expect(parseTheme('High-Contrast')).toBe('high-contrast');
+    expect(parseTheme('High Contrast')).toBe('high-contrast');
+    for (const name of ['__proto__', 'constructor', 'unknown', '', null]) expect(parseTheme(name)).toBeUndefined();
+    expect(parseHex('#5ab')).toBe('#55AABB');
+    expect(parseHex(' af102e ')).toBe('#AF102E');
+    for (const bad of ['#1234', '#aabbccdd', 'rgb(0,0,0)', '##abc', '#0GE', '']) {
+      expect(parseHex(bad)).toBeUndefined();
+    }
+  });
+
   it('maps each style to its colour token', () => {
     expect(styleColor('fg')).toBe(theme.colors.foreground);
     expect(styleColor('grid')).toBe(theme.colors.grid);
@@ -16,6 +41,26 @@ describe('theme', () => {
 });
 
 describe('grapher scene', () => {
+  it('keeps curve inks independent of selection and renders grid text separately from dots', () => {
+    const scene = createGrapherScene();
+    const line = scene.state.add('y = 2');
+    const circle = scene.state.add('x^2 + y^2 = 1');
+    circle.color = '#123ABC';
+    const grid = new Grid(120, 50);
+    scene.init();
+    for (const { id } of [line, circle]) {
+      scene.state.select(id);
+      grid.clear();
+      scene.draw(grid);
+      expect(grid.inks.filter((ink) => ink === 'accent').length).toBeGreaterThan(100);
+      expect(grid.inks.filter((ink) => ink === '#123ABC').length).toBeGreaterThan(30);
+      expect(grid.inks[grid.chars.indexOf('·')]).toBe('grid');
+      const digits = grid.inks.filter((_, index) => /\d/.test(grid.chars[index]!));
+      expect(digits.length).toBeGreaterThan(1);
+      expect(new Set(digits)).toEqual(new Set(['label']));
+    }
+  });
+
   it('draws the selected curve in the accent style and its label in the grid style', () => {
     const scene = createGrapherScene();
     scene.init();

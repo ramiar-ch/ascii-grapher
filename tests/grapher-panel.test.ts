@@ -22,6 +22,44 @@ function edit(input: HTMLInputElement, value: string, event = 'change'): void {
 afterEach(() => document.body.replaceChildren());
 
 describe('grapher panel', () => {
+  it('applies swatches and custom colours only to the selected expression', () => {
+    const { host, input, scene, panel } = mount();
+    const first = scene.state.selected!;
+    const hex = input('Custom hex colour');
+    const swatch = (name: string) => host.querySelector<HTMLButtonElement>(`.swatch[aria-label="${name}"]`)!;
+    expect(host.querySelectorAll('.swatch')).toHaveLength(8);
+    swatch('Teal').click();
+    expect(first.color).toBe('teal');
+    const second = scene.state.add('r = 2');
+    scene.state.select(second.id);
+    panel.sync();
+    expect(hex.value).toBe('#B03A2E');
+    edit(hex, '#319');
+    expect(second.color).toBe('#331199');
+    expect(host.querySelector('.swatch[aria-pressed=true]')).toBeNull();
+    edit(hex, '#bad-hex');
+    panel.sync();
+    expect(hex.getAttribute('aria-invalid')).toBe('true');
+    expect(second.color).toBe('#331199');
+    hex.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(hex.value).toBe('#331199');
+    expect(hex.hasAttribute('aria-invalid')).toBe(false);
+    scene.state.theme = 'terminal';
+    panel.sync();
+    expect(hex.value).toBe('#331199');
+    expect(host.querySelector('.colour-note')!.textContent).toContain('Low contrast');
+    scene.state.select(first.id);
+    panel.sync();
+    expect(swatch('Teal').getAttribute('aria-pressed')).toBe('true');
+    expect(hex.value).toBe('#49E4DF');
+    expect(host.querySelector('.colour-note')!.textContent).toBe('');
+    scene.state.remove(first.id);
+    scene.state.remove(second.id);
+    panel.sync();
+    expect(host.querySelector<HTMLElement>('.curve-colours')!.hidden).toBe(true);
+    expect(host.querySelector('select')!.value).toBe('terminal');
+  });
+
   it('keeps disclosure, error and slider references inside their panel', () => {
     const first = mount();
     const second = mount();

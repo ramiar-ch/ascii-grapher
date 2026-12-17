@@ -29,6 +29,7 @@
 }
 
 .panel button,
+.panel select,
 .panel input {
   font: inherit;
   color: inherit;
@@ -125,12 +126,15 @@
   height: 0.75rem;
   margin: auto;
   border-radius: 50%;
-  border: 1px solid var(--fg);
+  background: var(--curve);
+  border: 1px solid var(--rule);
 }
 
 .expression.selected .expression-select::before {
-  background: var(--accent);
-  border-color: var(--accent);
+  border-radius: 0;
+  transform: rotate(45deg);
+  outline: 1px solid var(--fg);
+  outline-offset: 2px;
 }
 
 .panel input[type='text'] {
@@ -156,11 +160,19 @@
 }
 
 .expression.selected .expression-input {
-  border-color: var(--accent);
+  border-color: var(--curve);
 }
 
 .expression.selected .expression-input:focus {
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--curve);
+}
+
+.low-contrast .expression.selected .expression-input {
+  border-color: var(--fg);
+}
+
+.low-contrast .expression.selected .expression-input:focus {
+  box-shadow: 0 0 0 1px var(--fg);
 }
 
 .panel .expression-remove {
@@ -203,8 +215,78 @@
   overflow-wrap: anywhere;
 }
 
+.curve-colours {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr)) 5.9rem;
+  align-items: center;
+  margin-block: 0.25rem;
+}
+
+.panel .swatch {
+  height: 2rem;
+  border: 0;
+  padding: 0;
+}
+
+.swatch::before {
+  content: '';
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--curve);
+}
+
+.swatch:hover::before {
+  transform: scale(1.12);
+}
+
+.swatch[aria-pressed='true']::before {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.panel .curve-hex {
+  margin-left: 0.4rem;
+  text-align: center;
+}
+
+.colour-note {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+}
+
+.colour-note:not(:empty) {
+  margin-top: 0.35rem;
+}
+
+.panel-actions,
+.theme-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.panel-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 0.25rem 0.625rem;
+}
+
+.theme-label {
+  font-size: 0.875rem;
+}
+
+.theme-select {
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  border-radius: 0;
+  padding: 0.25rem;
+  cursor: pointer;
+}
+
 .panel .add-expression {
-  margin: 0.125rem 0 0.5rem;
   padding: 0.25rem;
   border: 0;
   font-weight: 600;
@@ -291,6 +373,19 @@
     padding-inline: 0.35rem;
   }
 
+  .panel-actions {
+    font-size: 0.875rem;
+  }
+
+  .panel .curve-hex {
+    padding-inline: 0.15rem;
+  }
+
+  .swatch::before {
+    width: 0.85rem;
+    height: 0.85rem;
+  }
+
   .slider-bounds label {
     display: grid;
     gap: 0.15rem;
@@ -301,12 +396,19 @@
   }
 }
 
+@container (max-width: 350px) {
+  .theme-label span {
+    display: none;
+  }
+}
+
 @media (pointer: coarse) {
   .panel {
     --input-size: 1rem;
   }
 
   .panel button,
+  .panel select,
   .panel input[type='text'] {
     min-height: 2.75rem;
   }
@@ -315,8 +417,8 @@
     padding-block: 0.2rem;
   }
 
-  .panel .add-expression {
-    margin-block: 0;
+  .panel-actions {
+    padding-block: 0 0.4rem;
   }
 
   .slider {

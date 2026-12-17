@@ -122,6 +122,14 @@ Paper (light) and High Contrast. Default to Terminal for a dark system
 preference and Paper for light. Add a panel switcher and `?theme=<name>`.
 Check all UI text for at least 4.5:1 contrast with axe.
 
+Theme URLs use `?theme=terminal`, `?theme=amber`, `?theme=paper` or
+`?theme=high-contrast`. Unknown or missing names follow system changes until
+the user picks a theme. The full app updates just the theme query parameter.
+Swatches track the theme; custom `#RGB` and `#RRGGBB` values keep their
+exact colour. Warn about low contrast without changing a custom choice.
+The diamond in the list marks the selected expression. Canvas labels and
+swatches have separate numeric contrast tests because axe cannot read pixels.
+
 ## Phase 4 - Saving and sharing
 
 - Version the JSON state: expressions, curve colours, slider values, ranges

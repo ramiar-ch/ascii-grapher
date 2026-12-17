@@ -28,6 +28,8 @@ noscript {
 .grapher {
   position: relative;
   container-type: size;
+  background: var(--bg);
+  color: var(--fg);
   height: 100vh;
   height: 100dvh;
 }
