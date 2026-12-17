@@ -3,8 +3,12 @@ import { themeVariables } from './src/core/theme.ts';
 
 const marker = '/*theme:variables*/';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: '/ascii-grapher/',
+  build: mode === 'test' ? {
+    outDir: 'dist-test',
+    rolldownOptions: { input: ['index.html', 'tests/fixtures/two-graphers.html'] },
+  } : {},
   plugins: [{
     name: 'grapher-theme',
     transformIndexHtml: {
@@ -22,4 +26,4 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     environment: 'node',
   },
-});
+}));

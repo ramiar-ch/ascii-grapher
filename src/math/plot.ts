@@ -6,6 +6,7 @@ import { formatTick, niceStep, ticks, type View } from './view';
 export type { View } from './view';
 
 export interface PlotOptions {
+  context?: PlotContext;
   style?: Style;
   ramp?: string;
   strokeWidth?: number;
@@ -135,8 +136,10 @@ class Coverage {
   }
 }
 
-const coverage = new Coverage();
-const scratch = new Float64Array(2);
+export class PlotContext {
+  readonly coverage = new Coverage();
+  readonly scratch = new Float64Array(2);
+}
 
 type PointFn = (u: number, out: Float64Array) => void;
 
@@ -150,6 +153,7 @@ function trace(
 ): void {
   const { width, height, cellAspect } = grid;
   if (width === 0 || height === 0 || !(intervals > 0)) return;
+  const { coverage, scratch } = options.context ?? new PlotContext();
   const reach = (options.strokeWidth ?? 1.1) / 2;
   const margin = reach + 1;
   const right = width + margin;

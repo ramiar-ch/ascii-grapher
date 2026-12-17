@@ -1,5 +1,5 @@
 import type { Grid } from '../../core/grid';
-import { drawAxes, drawTickLabels, plotCurve } from '../../math/plot';
+import { drawAxes, drawTickLabels, PlotContext, plotCurve } from '../../math/plot';
 import { defaultCamera, fitCamera, pan, viewOf, zoom, type Camera, type Viewport } from '../../math/view';
 import type { Scene } from '../scene';
 import { applyPreset, type Preset } from './preset';
@@ -31,6 +31,7 @@ function fitLabel(text: string, width: number): string {
 
 export function createGrapherScene(preset: Preset = DEFAULT_GRAPH): GrapherScene {
   const state = new GrapherState();
+  const context = new PlotContext();
   let camera: Camera | undefined;
   let viewport: Viewport = { width: 0, height: 0, cellAspect: 2 };
   let time = 0;
@@ -40,7 +41,7 @@ export function createGrapherScene(preset: Preset = DEFAULT_GRAPH): GrapherScene
 
   return {
     id: GRAPHER_ID,
-    title: 'Grapher',
+    title: 'ASCII Grapher',
     description:
       'An interactive grapher. Type explicit, parametric or polar equations into the expression list and they are plotted in text characters, with a slider for each parameter.',
     state,
@@ -58,10 +59,10 @@ export function createGrapherScene(preset: Preset = DEFAULT_GRAPH): GrapherScene
       drawAxes(grid, view);
       const selected = state.selected;
       for (const { id, curve, range } of state.expressions) {
-        if (curve && id !== selected?.id) plotCurve(grid, curve, time, view, { range });
+        if (curve && id !== selected?.id) plotCurve(grid, curve, time, view, { context, range });
       }
       if (selected?.curve) {
-        plotCurve(grid, selected.curve, time, view, { range: selected.range, style: 'accent' });
+        plotCurve(grid, selected.curve, time, view, { context, range: selected.range, style: 'accent' });
       }
       drawTickLabels(grid, view);
       if (selected?.curve) {

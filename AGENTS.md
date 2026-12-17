@@ -18,12 +18,18 @@
 - Node 24 (`.nvmrc`), npm. Install from the lockfile with `npm ci`.
 - `npm run dev`: open `/ascii-grapher/`. Add `?debug` for fps, work time and grid size.
 - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` must pass.
-- `npm run preview`: serve the built app. Check real browser interactions
-  each phase. Phase 1 introduces the permanent Playwright and axe suites.
+- `npm run preview`: serve the built app. Check real browser interactions each phase.
+- `npx playwright install chromium firefox webkit`: install the test browsers.
+- `npm run test:e2e` builds in test mode and serves `dist-test` on port 4173.
+  It runs five Playwright profiles including axe; `npm run test:a11y` runs
+  the axe checks alone. Keep the grid reader and fixtures out of `dist`.
+- Generate and compare canvas baselines only on Linux CI. Never update them
+  locally. Review image changes before committing them.
 
 ## Code map
 
-- `src/main.ts` boots a single grapher. Plain DOM controls live in `src/ui/`.
+- `src/main.ts` boots one grapher per `.grapher` host. Keep buffers and IDs
+  instance-local. Plain DOM controls live in `src/ui/`.
 - `src/scenes/grapher/` owns expressions, sliders, camera and drawing.
   Keep `src/math/` DOM-free: lexer, parser, compiled closures, view and plotting.
 - `src/core/` owns the grid, animation loop, adaptive quality and theme.
@@ -31,6 +37,7 @@
 - `src/render/` turns the grid into pixels. Preserve the glyph atlas and
   changed-cell redraws in `frame-diff.ts`.
 - Use strict TypeScript, kebab-case files and `tests/*.test.ts` for Vitest.
+  DOM tests opt into happy-dom. Browser tests live in `tests/e2e/`.
 
 ## Browser checks
 

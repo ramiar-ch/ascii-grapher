@@ -13,10 +13,10 @@ import { attachKeyboard } from './ui/keyboard';
 import { attachPointer } from './ui/pointer';
 import { mountPlayOverlay, watchReducedMotion } from './ui/reduced-motion';
 
-function boot(): void {
-  const canvas = document.querySelector<HTMLCanvasElement>('#stage');
-  const ui = document.querySelector<HTMLElement>('#ui');
-  if (!canvas || !ui) return;
+function boot(host: HTMLElement): void {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'stage pannable';
+  host.append(canvas);
 
   const runner = new SceneRunner([createGrapherScene]);
   runner.select(0);
@@ -25,14 +25,17 @@ function boot(): void {
 
   const renderer = new CanvasRenderer(canvas);
   const grid = new Grid(0, 0);
+  if (import.meta.env.MODE === 'test') {
+    Object.defineProperty(canvas, 'readGrid', { value: () => grid.toString() });
+  }
   const debug = new URLSearchParams(location.search).has('debug');
   const targetFps = matchMedia('(pointer: coarse)').matches ? 30 : 60;
   const adaptive = new AdaptiveQuality({ targetFps });
-  let needsResize = true;
+  let needsResize = false;
   let layout: GridLayout;
 
   const resize = (): void => {
-    layout = renderer.resize(adaptive.columns(baseColumns(window.innerWidth)));
+    layout = renderer.resize(adaptive.columns(baseColumns(canvas.clientWidth)));
     grid.resize(layout.cols, layout.rows);
     grid.cellAspect = layout.cellHeight / layout.cellWidth;
     needsResize = false;
@@ -48,8 +51,8 @@ function boot(): void {
     panel.setPlaying(playing);
     overlay.update(reducedMotion() && !playing);
   };
-  const panel = mountGrapherPanel(ui, scene, () => setPlaying(!runner.playing));
-  const overlay = mountPlayOverlay(ui, () => setPlaying(true));
+  const panel = mountGrapherPanel(host, scene, () => setPlaying(!runner.playing));
+  const overlay = mountPlayOverlay(host, () => setPlaying(true));
   const reducedMotion = watchReducedMotion((reduced) => setPlaying(!reduced));
   setPlaying(!reducedMotion());
 
@@ -75,7 +78,7 @@ function boot(): void {
   const invalidate = (): void => {
     needsResize = true;
   };
-  window.addEventListener('resize', invalidate);
+  new ResizeObserver(invalidate).observe(canvas);
   window.visualViewport?.addEventListener('resize', invalidate);
   document.fonts.load(`16px ${theme.fonts.canvas}`).then(invalidate, invalidate);
 
@@ -91,4 +94,4 @@ function boot(): void {
   schedule();
 }
 
-boot();
+document.querySelectorAll<HTMLElement>('.grapher').forEach(boot);

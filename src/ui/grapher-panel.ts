@@ -4,9 +4,8 @@ import { formatError } from '../math/lexer';
 import type { GrapherScene } from '../scenes/grapher';
 import type { Expression, Slider } from '../scenes/grapher/state';
 
-// Provisional standalone layout until the Phase 1 panel pass.
-
 type Attributes = Record<string, string>;
+let nextPanelId = 1;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -30,7 +29,6 @@ const TEXT_INPUT: Attributes = {
 };
 
 const RANGE_SYMBOL = { parametric: 's', polar: 'θ' } as const;
-const NARROW = '(max-width: 640px), (max-height: 480px)';
 
 function decimalsOf(step: number): number {
   return Math.min(6, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)));
@@ -38,6 +36,13 @@ function decimalsOf(step: number): number {
 
 function formatNumber(value: number): string {
   return String(Number(value.toPrecision(10))).replace('-', '−');
+}
+
+function rangeText(value: number): string {
+  if (value === Math.PI) return 'pi';
+  if (value === 2 * Math.PI) return '2pi';
+  // The expression lexer treats e as Euler's number, not an exponent marker.
+  return String(value).replace(/e\+?/, '*10^');
 }
 
 function setInvalid(input: HTMLInputElement, invalid: boolean): void {
@@ -52,6 +57,9 @@ interface Row {
   remove: HTMLButtonElement;
   range: HTMLDivElement;
   rangeSymbol: HTMLSpanElement;
+  from: HTMLInputElement;
+  to: HTMLInputElement;
+  syncRange(): void;
   error: HTMLDivElement;
   caret: HTMLSpanElement;
   message: HTMLSpanElement;
@@ -75,18 +83,19 @@ export interface GrapherPanel {
 
 export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, togglePlay: () => void): GrapherPanel {
   const { state } = scene;
+  const prefix = `grapher-${nextPanelId++}`;
   const rows = new Map<number, Row>();
   const sliderRows = new Map<string, SliderRow>();
 
-  const toggle = el('button', 'panel-toggle', { type: 'button', 'aria-controls': 'grapher-body' }, [scene.title]);
-  const playback = el('button', 'panel-button', { type: 'button' }, ['pause']);
-  const reset = el('button', 'panel-button', { type: 'button' }, ['reset view']);
+  const toggle = el('button', 'panel-toggle', { type: 'button', 'aria-controls': `${prefix}-body` }, [scene.title]);
+  const playback = el('button', 'panel-button', { type: 'button' }, ['Pause']);
+  const reset = el('button', 'panel-button', { type: 'button' }, ['Reset view']);
   const list = el('ol', 'expressions');
-  const add = el('button', 'panel-button', { type: 'button' }, ['+ expression']);
+  const add = el('button', 'add-expression', { type: 'button' }, ['+ Add expression']);
   const sliders = el('div', 'sliders');
-  const body = el('div', 'panel-body', { id: 'grapher-body' }, [list, add, sliders]);
+  const body = el('div', 'panel-body', { id: `${prefix}-body` }, [list, add, sliders]);
   const panel = el('aside', 'panel', { 'aria-label': scene.title }, [
-    el('div', 'panel-head', {}, [toggle, playback, reset]),
+    el('div', 'panel-head', {}, [el('h1', '', {}, [toggle]), playback, reset]),
     body,
   ]);
 
@@ -94,23 +103,24 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
     body.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
   };
-  setOpen(!matchMedia(NARROW).matches);
+  setOpen((host.clientWidth || innerWidth) > 640 && (host.clientHeight || innerHeight) > 480);
   toggle.addEventListener('click', () => setOpen(body.hidden !== false));
   playback.addEventListener('click', togglePlay);
   reset.addEventListener('click', () => scene.resetView());
 
   const createRow = (expression: Expression): Row => {
     const { id } = expression;
+    const errorId = `${prefix}-expression-error-${id}`;
     const select = el('button', 'expression-select', { type: 'button' });
-    const input = el('input', 'expression-input', { ...TEXT_INPUT, 'aria-describedby': `expression-error-${id}` });
+    const input = el('input', 'expression-input', { ...TEXT_INPUT, 'aria-describedby': errorId });
     const remove = el('button', 'expression-remove', { type: 'button' }, ['×']);
     const rangeSymbol = el('span');
-    const from = el('input', 'bound', { ...TEXT_INPUT, value: '0' });
-    const to = el('input', 'bound', { ...TEXT_INPUT, value: '2pi' });
+    const from = el('input', 'bound', TEXT_INPUT);
+    const to = el('input', 'bound', TEXT_INPUT);
     const range = el('div', 'expression-range', {}, [rangeSymbol, ' from ', from, ' to ', to]);
     const caret = el('span', 'error-caret', { 'aria-hidden': 'true' });
     const message = el('span', 'error-message');
-    const error = el('div', 'expression-error', { id: `expression-error-${id}`, role: 'status' }, [caret, message]);
+    const error = el('div', 'expression-error', { id: errorId, role: 'status' }, [caret, message]);
     const item = el('li', 'expression', {}, [select, input, remove, range, error]);
     input.value = expression.source;
 
@@ -133,17 +143,29 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
       renderExpressions();
       renderSliders();
     });
+    // setRange replaces the pair. Only a new pair should overwrite a draft.
+    let displayedRange: Expression['range'] | undefined;
+    const syncRange = (): void => {
+      if (displayedRange === expression.range) return;
+      displayedRange = expression.range;
+      from.value = rangeText(displayedRange[0]);
+      to.value = rangeText(displayedRange[1]);
+      setInvalid(from, false);
+      setInvalid(to, false);
+    };
+    syncRange();
     const applyRange = (): void => {
       const min = evaluateConstant(from.value);
       const max = evaluateConstant(to.value);
       const ok = min !== undefined && max !== undefined && state.setRange(id, min, max);
+      if (ok) displayedRange = expression.range;
       setInvalid(from, !ok);
       setInvalid(to, !ok);
     };
     from.addEventListener('change', applyRange);
     to.addEventListener('change', applyRange);
 
-    return { item, select, input, remove, range, rangeSymbol, error, caret, message };
+    return { item, select, input, remove, range, rangeSymbol, from, to, syncRange, error, caret, message };
   };
 
   const renderExpressions = (): void => {
@@ -172,9 +194,8 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
       row.range.hidden = form === undefined || form === 'explicit';
       if (form === 'parametric' || form === 'polar') {
         row.rangeSymbol.textContent = RANGE_SYMBOL[form];
-        const [from, to] = row.range.querySelectorAll('input');
-        from?.setAttribute('aria-label', `${RANGE_SYMBOL[form]} from, expression ${number}`);
-        to?.setAttribute('aria-label', `${RANGE_SYMBOL[form]} to, expression ${number}`);
+        row.from.setAttribute('aria-label', `${RANGE_SYMBOL[form]} from, expression ${number}`);
+        row.to.setAttribute('aria-label', `${RANGE_SYMBOL[form]} to, expression ${number}`);
       }
 
       const { error } = expression;
@@ -187,7 +208,7 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
 
   const createSliderRow = (slider: Slider): SliderRow => {
     const { name } = slider;
-    const id = `slider-${name}`;
+    const id = `${prefix}-slider-${name}`;
     const range = el('input', 'slider-range', { type: 'range', id });
     const output = el('span', 'slider-value');
     const animate = el('input', '', { type: 'checkbox', 'aria-label': `animate ${name}` });
@@ -200,7 +221,7 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
         el('label', 'slider-name', { for: id }, [name]),
         ' = ',
         output,
-        el('label', 'slider-animate', {}, [animate, ' animate']),
+        el('label', 'slider-animate', {}, [animate, ' Animate']),
       ]),
       range,
       el('div', 'slider-bounds', {}, [
@@ -277,12 +298,13 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
 
   return {
     setPlaying(playing) {
-      playback.textContent = playing ? 'pause' : 'play';
+      playback.textContent = playing ? 'Pause' : 'Play';
     },
     sync() {
       let stale = rows.size !== state.expressions.length;
       for (const expression of state.expressions) {
         const row = rows.get(expression.id);
+        row?.syncRange();
         if (!row) {
           stale = true;
         } else if (row.input.value !== expression.source) {

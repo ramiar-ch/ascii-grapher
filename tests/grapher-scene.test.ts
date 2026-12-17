@@ -38,6 +38,23 @@ function axisColumn(grid: Grid): number {
 }
 
 describe('grapher scene', () => {
+  it('keeps both grids intact when a second grapher draws during sampling', () => {
+    const outer = start('y = sin(x)');
+    const inner = start('r = 1 + cos(theta)');
+    const expected = frame(outer);
+    const expectedInner = frame(inner, 0, 48, 24);
+    const curve = outer.state.selected?.curve;
+    if (curve?.form !== 'explicit') throw new Error('Expected the sine curve');
+    const sample = curve.y;
+    let nested: Grid | undefined;
+    curve.y = (x, t) => {
+      if (!nested && x >= 0) nested = frame(inner, 0, 48, 24);
+      return sample(x, t);
+    };
+    expect(frame(outer)).toEqual(expected);
+    expect(nested).toEqual(expectedInner);
+  });
+
   it('starts the standalone grapher with the travelling wave', () => {
     const scene = createGrapherScene();
     expect(scene.id).toBe(GRAPHER_ID);

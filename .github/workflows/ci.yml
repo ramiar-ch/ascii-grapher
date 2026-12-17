@@ -7,7 +7,8 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -19,3 +20,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Run browser and accessibility tests and generate initial Linux baselines
+        run: npm run test:e2e -- --update-snapshots=missing
+      - name: Upload canvas baselines for review
+        uses: actions/upload-artifact@v7
+        with:
+          name: canvas-baselines
+          path: tests/e2e/snapshots/
+          if-no-files-found: error
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
