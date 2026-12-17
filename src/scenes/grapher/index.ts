@@ -43,7 +43,7 @@ export function createGrapherScene(preset: Preset = DEFAULT_GRAPH): GrapherScene
     id: GRAPHER_ID,
     title: 'ASCII Grapher',
     description:
-      'An interactive grapher. Type explicit, parametric or polar equations into the expression list and they are plotted in text characters, with a slider for each parameter.',
+      'Type explicit, parametric, polar or implicit equations to plot them in text characters, with a slider for each parameter.',
     state,
     init() {
       if (state.expressions.length === 0) applyPreset(state, preset);

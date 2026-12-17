@@ -1,6 +1,7 @@
 import type { Grid } from '../core/grid';
 import { theme, type Style } from '../core/theme';
-import type { Curve } from './compile';
+import type { Curve, ImplicitCurve } from './compile';
+import { MarchingSquares } from './marching-squares';
 import { formatTick, niceStep, ticks, type View } from './view';
 
 export type { View } from './view';
@@ -139,6 +140,7 @@ class Coverage {
 export class PlotContext {
   readonly coverage = new Coverage();
   readonly scratch = new Float64Array(2);
+  readonly contours = new MarchingSquares();
 }
 
 type PointFn = (u: number, out: Float64Array) => void;
@@ -300,6 +302,25 @@ export function plotPolar(
   trace(grid, point, range[0], range[1], intervalsFor(range), options);
 }
 
+function plotImplicit(grid: Grid, curve: ImplicitCurve, t: number, view: View, options: PlotOptions): void {
+  if (grid.width === 0 || grid.height === 0) return;
+  const { coverage, contours } = options.context ?? new PlotContext();
+  const cols = grid.width * SUBSAMPLES;
+  const rows = grid.height * SUBSAMPLES;
+  const dx = (view.xMax - view.xMin) / cols;
+  const dy = (view.yMax - view.yMin) / rows;
+  const aspect = grid.cellAspect / SUBSAMPLES;
+  const sampleRow = curve.rows(view.xMin, dx, t);
+  coverage.begin(grid, (options.strokeWidth ?? 1.1) / 2);
+  contours.trace(
+    cols, rows,
+    (y, out) => sampleRow(view.yMax - y * dy, out),
+    (x, y) => curve.f(view.xMin + x * dx, view.yMax - y * dy, t),
+    (x0, y0, x1, y1) => coverage.stroke(x0 / SUBSAMPLES, y0 * aspect, x1 / SUBSAMPLES, y1 * aspect),
+  );
+  coverage.flush(grid, options.style ?? 'fg', options.ramp ?? theme.ramp);
+}
+
 export function plotCurve(
   grid: Grid,
   curve: Curve,
@@ -308,7 +329,8 @@ export function plotCurve(
   options: PlotOptions & { range?: Range } = {},
 ): void {
   const range = options.range ?? DEFAULT_RANGE;
-  if (curve.form === 'explicit') plotExplicit(grid, (x) => curve.y(x, t), view, options);
+  if (curve.form === 'implicit') plotImplicit(grid, curve, t, view, options);
+  else if (curve.form === 'explicit') plotExplicit(grid, (x) => curve.y(x, t), view, options);
   else if (curve.form === 'polar') plotPolar(grid, (theta) => curve.r(theta, t), range, view, options);
   else plotParametric(grid, (s) => curve.x(s, t), (s) => curve.y(s, t), range, view, options);
 }

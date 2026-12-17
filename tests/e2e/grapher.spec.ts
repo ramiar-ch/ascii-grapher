@@ -47,6 +47,30 @@ for (const [source, symbol] of [['(2cos(s), 2sin(s))', 's'], ['r = 2', 'θ']] as
   });
 }
 
+test('implicit equations draw both branches, use sliders and animate without range controls', async ({ page }) => {
+  const canvas = await loadGraph(page);
+  const input = page.getByRole('textbox', { name: 'Expression 1', exact: true });
+  await input.fill('r = 2');
+  await expect(page.getByLabel('θ to, expression 1')).toBeVisible();
+  await input.fill('x^2+y^2=a^2');
+  await expect(page.locator('.expression-range')).toBeHidden();
+  await expect.poll(() => grid(canvas)).toContain('x^2+y^2=a^2');
+  const unit = await grid(canvas);
+  const radius = page.getByRole('slider', { name: 'a', exact: true });
+  await page.getByLabel('a step').fill('1');
+  await page.getByLabel('a step').blur();
+  await radius.press('ArrowRight');
+  await expect.poll(() => grid(canvas)).not.toBe(unit);
+  const circle = (await grid(canvas)).split('\n');
+  const centre = Math.floor(circle[0]!.length / 2);
+  const onAxis = circle.map((row) => row[centre]).join('');
+  expect(onAxis).toMatch(/[.:\-=+*#%@].*┼.*[.:\-=+*#%@]/);
+  await input.fill('x^2+y^2=a^2+sin(t)');
+  await expect.poll(() => grid(canvas)).toContain('sin(t)');
+  const moving = await grid(canvas);
+  await expect.poll(() => grid(canvas)).not.toBe(moving);
+});
+
 test('pans and zooms the focused graph and resets the original grid', async ({ page, isMobile }) => {
   const canvas = await loadGraph(page);
   await page.getByRole('textbox', { name: 'Expression 1' }).fill('y = sin(x)');

@@ -9,22 +9,25 @@ export type Node =
   | { type: 'bin'; op: BinaryOp; left: Node; right: Node }
   | { type: 'call'; fn: string; args: Node[]; column: number };
 
-export type Form = 'explicit' | 'parametric' | 'polar';
+export type Form = 'explicit' | 'parametric' | 'polar' | 'implicit';
 
 export type Parsed =
   | { form: 'explicit'; expr: Node; params: string[] }
+  | { form: 'implicit'; expr: Node; params: string[] }
   | { form: 'parametric'; x: Node; y: Node; params: string[] }
   | { form: 'polar'; expr: Node; params: string[] };
 
 export type ParseResult = { ok: true; value: Parsed } | { ok: false; error: ExpressionError };
 
-const FORM_VARIABLES: Record<Form, readonly string[]> = {
+export const FORM_VARIABLES: Record<Form, readonly string[]> = {
   explicit: ['x', 't'],
+  implicit: ['x', 'y', 't'],
   parametric: ['s', 't'],
   polar: ['theta', 't'],
 };
 const FORM_LABEL: Record<Form, string> = {
   explicit: 'an explicit',
+  implicit: 'an implicit',
   parametric: 'a parametric',
   polar: 'a polar',
 };
@@ -51,16 +54,6 @@ class Parser {
     const [first, second] = this.tokens;
     if (!first) return fail('expression is empty', 1);
 
-    if (second?.type === 'equals') {
-      if (first.type !== 'name' || (first.text !== 'y' && first.text !== 'r')) {
-        return fail("expected 'y' or 'r' before '='", first.column);
-      }
-      this.i = 2;
-      const expr = this.expression();
-      this.expectEnd();
-      return this.finish(first.text === 'y' ? { form: 'explicit', expr } : { form: 'polar', expr });
-    }
-
     if (first.type === 'lparen') {
       this.i = 1;
       const x = this.expression();
@@ -74,14 +67,30 @@ class Parser {
       this.i = 0;
     }
 
-    const expr = this.expression();
+    const left = this.expression();
+    if (this.peek()?.type !== 'equals') {
+      this.expectEnd();
+      return this.finish({ form: 'explicit', expr: left });
+    }
+    this.i++;
+    const right = this.expression();
     this.expectEnd();
-    return this.finish({ form: 'explicit', expr });
+    const prefix = second?.type === 'equals' ? first.text : undefined;
+    if (prefix === 'r') return this.finish({ form: 'polar', expr: right });
+
+    // In y = f(x), the leading y is the output, not a second input.
+    const hasX = this.tokens.some((token) => token.text === 'x');
+    const hasY = this.tokens.some((token, i) => token.text === 'y' && (prefix !== 'y' || i > 0));
+    if (hasX && hasY) {
+      return this.finish({ form: 'implicit', expr: { type: 'bin', op: '-', left, right } });
+    }
+    if (prefix === 'y') return this.finish({ form: 'explicit', expr: right });
+    return fail("expected 'y' or 'r' before '='", first.column);
   }
 
   private finish(
     parsed:
-      | { form: 'explicit' | 'polar'; expr: Node }
+      | { form: 'explicit' | 'polar' | 'implicit'; expr: Node }
       | { form: 'parametric'; x: Node; y: Node },
   ): Parsed {
     const allowed = FORM_VARIABLES[parsed.form];

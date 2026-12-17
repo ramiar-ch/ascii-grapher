@@ -86,8 +86,28 @@ with portfolio behaviour and all copied tests passing.
 Recognise equations in x and y that are not explicit, parametric or polar
 as `implicit`. Evaluate `F(x,y) = lhs - rhs` and draw its zero contour.
 Examples: `x^2 + y^2 = 9`, `sin(x*y) = 0.5`, `x^3 + y^3 = 3xy`.
-Document the full detection rules here in Phase 2 and test every rule:
-`y = x^2` stays explicit; `x = y^2` becomes implicit.
+
+### Form detection
+
+1. A complete pair `(f(s), g(s))` is parametric. Commas inside function
+   calls do not split the pair. Other expressions without `=` are explicit
+   functions of x; a bare `x + y` is not shorthand for an equation.
+2. A single `r` followed by `=` selects polar, with `theta` or `θ` as the
+   angle. Invalid polar input such as `r = x + y` stays an error.
+3. A single `y` followed by `=` and a right side independent of y is
+   explicit, including `y = x^2` and `y = 3`.
+4. Other equations with both x and y across the two sides are implicit.
+   This includes `x = y^2`, `x^2 = y`, `y = x + y^2` and `9 = x^2 + y^2`.
+   Do not rearrange or solve for y; subtract the complete right side from
+   the complete left side. The parameter-range controls apply only to
+   parametric and polar forms.
+5. Equations require exactly one top-level `=` and two nonempty scalar
+   sides. Keep rejecting unsupported single-coordinate or parameter-only
+   forms such as `x = 3`, `y = y + 1` and `a = 2`, and misplaced reserved
+   names such as `s`, `r` or `theta` in an implicit equation.
+
+Every form permits time `t` in seconds and single-letter slider parameters.
+Collect parameters in first-appearance order, once per name across both sides.
 
 Use marching squares on a finer sample grid, reusing 4x4 coverage subsampling.
 Reject sign changes across discontinuities so asymptotes do not produce

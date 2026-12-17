@@ -7,7 +7,8 @@ const linuxCI = !!env.CI && platform === 'linux';
 export default defineConfig({
   testDir: './tests/e2e',
   forbidOnly: !!env.CI,
-  workers: env.CI ? 2 : undefined,
+  // Concurrent WebKit profiles on macOS can misdirect pointer events.
+  workers: platform === 'darwin' ? 1 : env.CI ? 2 : undefined,
   reporter: [['dot'], ['html', { open: 'never' }]],
   use: { baseURL, trace: 'retain-on-failure' },
   webServer: {

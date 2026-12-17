@@ -191,7 +191,7 @@ export function mountGrapherPanel(host: HTMLElement, scene: GrapherScene, toggle
       row.remove.setAttribute('aria-label', `Remove expression ${number}`);
 
       const form = expression.curve?.form;
-      row.range.hidden = form === undefined || form === 'explicit';
+      row.range.hidden = form !== 'parametric' && form !== 'polar';
       if (form === 'parametric' || form === 'polar') {
         row.rangeSymbol.textContent = RANGE_SYMBOL[form];
         row.from.setAttribute('aria-label', `${RANGE_SYMBOL[form]} from, expression ${number}`);
