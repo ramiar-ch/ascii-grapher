@@ -1,6 +1,14 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: Generate replacement canvas baselines for review
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,9 +29,10 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium firefox webkit
-      - name: Run browser and accessibility tests and generate initial Linux baselines
-        run: npm run test:e2e -- --update-snapshots=missing
+      - name: Run browser, accessibility and canvas tests
+        run: npm run test:e2e ${{ inputs.update_snapshots && '-- --update-snapshots=changed' || '' }}
       - name: Upload canvas baselines for review
+        if: inputs.update_snapshots
         uses: actions/upload-artifact@v7
         with:
           name: canvas-baselines

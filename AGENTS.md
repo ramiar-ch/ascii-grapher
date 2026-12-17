@@ -23,8 +23,9 @@
 - `npm run test:e2e` builds in test mode and serves `dist-test` on port 4173.
   It runs five Playwright profiles including axe; `npm run test:a11y` runs
   the axe checks alone. Keep the grid reader and fixtures out of `dist`.
-- Generate and compare canvas baselines only on Linux CI. Never update them
-  locally. Review image changes before committing them.
+- Only Linux CI generates or compares canvas baselines. To refresh them, run
+  the CI workflow manually with `update_snapshots` enabled. Review the
+  `canvas-baselines` artifact before committing it under `tests/e2e/snapshots/`.
 
 ## Code map
 
