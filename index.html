@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ASCII Grapher</title>
+    <meta name="description" content="Plot explicit, parametric and polar equations in ASCII. Explore curves with sliders, pan, zoom and time." />
+    <style>
+      :root {
+        /*theme:variables*/
+      }
+      html {
+        background: var(--bg);
+        color: var(--fg);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage" class="pannable"></canvas>
+    <div id="ui"></div>
+    <noscript>Enable JavaScript to draw and edit graphs.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

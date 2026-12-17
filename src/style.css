@@ -1,0 +1,39 @@
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/JetBrainsMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+noscript {
+  position: fixed;
+  inset: 1rem;
+  font-family: var(--font-ui);
+}
+
+#stage {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  touch-action: none;
+}
+
+#stage:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+
+#stage.pannable {
+  cursor: grab;
+}
+
+#stage.pannable.dragging {
+  cursor: grabbing;
+}
