@@ -105,7 +105,8 @@ export function ticks(min: number, max: number, step: number): number[] {
   if (!(step > 0) || !(max >= min)) return out;
   const first = Math.ceil(min / step - 1e-9);
   const last = Math.floor(max / step + 1e-9);
-  if (last - first > 1000) return out;
+  // At extreme camera offsets, incrementing a tick index can stop advancing.
+  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last - first > 1000) return out;
   for (let k = first; k <= last; k++) out.push(k * step);
   return out;
 }

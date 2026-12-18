@@ -7,6 +7,8 @@ import { parseTheme, theme, type ThemeName } from './core/theme';
 import { CanvasRenderer } from './render/canvas-renderer';
 import type { GridLayout } from './render/renderer';
 import { createGrapherScene, isGrapherScene } from './scenes/grapher';
+import { graphHash, readGraphHash, serializeGraph, type RestoredGraph } from './scenes/grapher/snapshot';
+import { GrapherState } from './scenes/grapher/state';
 import { labelGrapher } from './ui/a11y';
 import { mountGrapherPanel } from './ui/grapher-panel';
 import { attachKeyboard } from './ui/keyboard';
@@ -31,27 +33,48 @@ function boot(host: HTMLElement): void {
   const query = new URLSearchParams(location.search);
   const debug = query.has('debug');
   const dark = matchMedia('(prefers-color-scheme: dark)');
-  const requested = parseTheme(query.get('theme'));
+  const fullApp = host.matches('main.grapher');
+  const capture = () => serializeGraph(scene, runner);
+  const replaceUrl = (url: URL): void => {
+    if (!fullApp) return;
+    try {
+      history.replaceState(history.state, '', url);
+    } catch {
+      // Some embedded browsers restrict history. The link is still copyable.
+    }
+  };
+  const link = (): string => {
+    const url = new URL(fullApp ? location.href : import.meta.env.BASE_URL, location.href);
+    url.hash = graphHash(capture());
+    replaceUrl(url);
+    return url.href;
+  };
   const applyTheme = (name: ThemeName): void => {
     scene.state.theme = name;
     host.dataset.theme = name;
     renderer.setTheme(name);
   };
   const followSystem = () => applyTheme(dark.matches ? 'terminal' : 'paper');
-  if (requested) applyTheme(requested);
-  else {
-    followSystem();
-    dark.addEventListener('change', followSystem);
-  }
-  const chooseTheme = (name: ThemeName): void => {
-    dark.removeEventListener('change', followSystem);
-    applyTheme(name);
-    if (host.matches('main.grapher')) {
-      const url = new URL(location.href);
-      url.searchParams.set('theme', name);
-      history.replaceState(history.state, '', url);
+  const initialTheme = (): void => {
+    const requested = parseTheme(new URLSearchParams(location.search).get('theme'));
+    if (requested) applyTheme(requested);
+    else {
+      followSystem();
+      dark.addEventListener('change', followSystem);
     }
   };
+  const chooseTheme = (name: ThemeName, origin: 'picker' | 'save' | 'link' = 'picker'): void => {
+    dark.removeEventListener('change', followSystem);
+    applyTheme(name);
+    if (fullApp && origin !== 'link') {
+      const url = new URL(location.href);
+      url.searchParams.set('theme', name);
+      if (origin === 'save') url.hash = '';
+      else if (url.hash.startsWith('#s=')) url.hash = graphHash(capture());
+      replaceUrl(url);
+    }
+  };
+  initialTheme();
   const targetFps = matchMedia('(pointer: coarse)').matches ? 30 : 60;
   const adaptive = new AdaptiveQuality({ targetFps });
   let needsResize = false;
@@ -74,10 +97,44 @@ function boot(host: HTMLElement): void {
     panel.setPlaying(playing);
     overlay.update(reducedMotion() && !playing);
   };
-  const panel = mountGrapherPanel(host, scene, () => setPlaying(!runner.playing), chooseTheme);
+  const restore = (graph: RestoredGraph, origin: 'save' | 'link' = 'save'): void => {
+    scene.restore(graph.state, graph.camera);
+    runner.time = graph.time;
+    scene.update(graph.time, 0);
+    chooseTheme(graph.state.theme, origin);
+    setPlaying(graph.playing && !reducedMotion());
+    panel.sync();
+  };
+  const panel = mountGrapherPanel(host, scene, () => setPlaying(!runner.playing), chooseTheme, {
+    capture, link, load: restore,
+  });
   const overlay = mountPlayOverlay(host, () => setPlaying(true));
   const reducedMotion = watchReducedMotion((reduced) => setPlaying(!reduced));
   setPlaying(!reducedMotion());
+
+  if (fullApp) {
+    const openLink = (): void => {
+      let graph: RestoredGraph | undefined;
+      if (location.hash) {
+        try {
+          graph = readGraphHash(location.hash);
+        } catch {
+          // Fall back to a fresh graph, not any previous or partially decoded state.
+        }
+      }
+      if (graph) return restore(graph, 'link');
+      scene.restore(new GrapherState());
+      scene.init();
+      runner.time = 0;
+      scene.update(0, 0);
+      initialTheme();
+      setPlaying(!reducedMotion());
+      panel.sync();
+      if (location.hash) panel.showLinkError();
+    };
+    if (location.hash) openLink();
+    window.addEventListener('hashchange', openLink);
+  }
 
   const loop = new Loop(
     ({ dt, fps, workMs }) => {

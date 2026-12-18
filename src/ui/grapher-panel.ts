@@ -4,22 +4,10 @@ import { evaluateConstant } from '../math/compile';
 import { formatError } from '../math/lexer';
 import type { GrapherScene } from '../scenes/grapher';
 import type { Expression, Slider } from '../scenes/grapher/state';
+import { el, type Attributes } from './dom';
+import { createSharingControls, type SharingActions } from './sharing';
 
-type Attributes = Record<string, string>;
 let nextPanelId = 1;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  attributes: Attributes = {},
-  children: (Node | string)[] = [],
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  node.append(...children);
-  return node;
-}
 
 const TEXT_INPUT: Attributes = {
   type: 'text',
@@ -78,6 +66,7 @@ interface SliderRow {
 
 export interface GrapherPanel {
   sync(): void;
+  showLinkError(): void;
   setPlaying(playing: boolean): void;
   dispose(): void;
 }
@@ -87,8 +76,9 @@ export function mountGrapherPanel(
   scene: GrapherScene,
   togglePlay: () => void,
   chooseTheme: (name: ThemeName) => void = (name) => { scene.state.theme = name; },
+  sharing?: SharingActions,
 ): GrapherPanel {
-  const { state } = scene;
+  let { state } = scene;
   const prefix = `grapher-${nextPanelId++}`;
   const rows = new Map<number, Row>();
   const sliderRows = new Map<string, SliderRow>();
@@ -120,6 +110,8 @@ export function mountGrapherPanel(
   const colors = el('div', 'curve-colours', { role: 'group' }, [...buttons, hex, note]);
   const sliders = el('div', 'sliders');
   const body = el('div', 'panel-body', { id: `${prefix}-body` }, [list, colors, actions, sliders]);
+  const controls = sharing && createSharingControls(prefix, sharing);
+  if (controls) body.prepend(controls.element);
   const panel = el('aside', 'panel', { 'aria-label': scene.title }, [
     el('div', 'panel-head', {}, [el('h1', '', {}, [toggle]), playback, reset]),
     body,
@@ -373,10 +365,26 @@ export function mountGrapherPanel(
   host.append(panel);
 
   return {
+    showLinkError() {
+      setOpen(true);
+      body.scrollTop = 0;
+      controls?.notify('This graph link is invalid or unsupported. Showing the default graph.');
+    },
     setPlaying(playing) {
       playback.textContent = playing ? 'Pause' : 'Play';
     },
     sync() {
+      if (state !== scene.state) {
+        // Rows close over expression and slider objects, even when IDs match.
+        state = scene.state;
+        controls?.notify('');
+        list.replaceChildren();
+        sliders.replaceChildren();
+        rows.clear();
+        sliderRows.clear();
+        renderExpressions();
+        renderSliders();
+      }
       let stale = rows.size !== state.expressions.length || displayedSelection !== state.selectedId;
       for (const expression of state.expressions) {
         const row = rows.get(expression.id);
