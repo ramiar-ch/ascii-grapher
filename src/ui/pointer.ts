@@ -13,6 +13,7 @@ export function attachPointer(
   target: HTMLElement,
   controls: ViewControls,
   getLayout: () => GridLayout,
+  active: () => boolean = () => true,
 ): () => void {
   const pointers = new Map<number, { x: number; y: number }>();
   const abort = new AbortController();
@@ -40,6 +41,12 @@ export function attachPointer(
     'pointerdown',
     (event) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      // Track touch contacts for pinch, but keep single-finger scrolling
+      // native until a completed tap activates the embedded graph.
+      if (!active()) {
+        if (event.pointerType === 'touch') pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        return;
+      }
       // Touch drags do not produce a click to move focus out of the editor.
       if (pointers.size === 0) target.focus({ preventScroll: true });
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -57,6 +64,7 @@ export function attachPointer(
       const before = gesture();
       point.x = event.clientX;
       point.y = event.clientY;
+      if (!active() && pointers.size < 2) return;
       const after = gesture();
       const layout = getLayout();
       controls.pan((after.x - before.x) / layout.cellWidth, (after.y - before.y) / layout.cellHeight);
@@ -75,6 +83,7 @@ export function attachPointer(
   target.addEventListener(
     'wheel',
     (event) => {
+      if (!active()) return;
       event.preventDefault();
       const delta = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PIXELS : 1);
       const at = cell(event.clientX, event.clientY);

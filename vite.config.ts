@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => ({
   base: '/ascii-grapher/',
   build: mode === 'test' ? {
     outDir: 'dist-test',
-    rolldownOptions: { input: ['index.html', 'tests/fixtures/two-graphers.html'] },
+    rolldownOptions: { input: ['index.html', 'tests/fixtures/two-graphers.html', 'tests/fixtures/embed-host.html'] },
   } : {},
   plugins: [{
     name: 'grapher-theme',

@@ -1,4 +1,25 @@
 import { tokenize, type ExpressionError } from '../math/lexer';
+import { el } from './dom';
+
+export function createEditor(input: HTMLInputElement) {
+  const highlight = el('div', 'error-highlight', { 'aria-hidden': 'true' });
+  const editor = el('div', 'expression-editor', {}, [input, highlight]);
+  const align = () => { highlight.scrollLeft = input.scrollLeft; };
+  input.addEventListener('scroll', align);
+
+  function showError(source: string, issue: ExpressionError | undefined): string {
+    highlight.replaceChildren();
+    highlight.hidden = !issue;
+    if (!issue) return '';
+    const { start, end, message } = describeError(source, issue);
+    if (end > start) {
+      highlight.append(source.slice(0, start), el('mark', '', {}, [source.slice(start, end)]), source.slice(end));
+      align();
+    }
+    return message;
+  }
+  return { editor, showError };
+}
 
 function explanation(message: string): string {
   if (message === 'expression is empty') return 'Enter an expression, such as y = sin(x).';

@@ -58,6 +58,23 @@ describe('canvas event wiring', () => {
     detach();
   });
 
+  it('leaves a single touch to the page but tracks a pinch even before embed activation', () => {
+    const { canvas, view, layout, pointer } = controls();
+    const detach = attachPointer(canvas, view, () => layout, () => false);
+    pointer('pointerdown', 1, 10, 25);
+    pointer('pointermove', 1, 30, 65);
+    expect(view.pan).not.toHaveBeenCalled();
+    expect(canvas.classList.contains('dragging')).toBe(false);
+    pointer('pointerdown', 2, 50, 65);
+    pointer('pointermove', 2, 70, 65);
+    expect(view.zoom).toHaveBeenCalledWith(0.5, 5, 3);
+    pointer('pointerup', 2, 70, 65);
+    pointer('pointermove', 1, 10, 65);
+    expect(view.pan).toHaveBeenCalledOnce();
+    expect(view.zoom).toHaveBeenCalledOnce();
+    detach();
+  });
+
   it('returns focus to the canvas on touch and stops panning if capture is lost', () => {
     const { canvas, view, layout, pointer } = controls();
     const input = document.createElement('input');

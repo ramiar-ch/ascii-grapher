@@ -10,6 +10,8 @@ import { createGrapherScene, isGrapherScene } from './scenes/grapher';
 import { graphHash, readGraphHash, serializeGraph, type RestoredGraph } from './scenes/grapher/snapshot';
 import { GrapherState } from './scenes/grapher/state';
 import { labelGrapher } from './ui/a11y';
+import { createEmbedScene, mountEmbed } from './ui/embed';
+import { connectEmbed } from './ui/embed-messages';
 import { mountGrapherPanel } from './ui/grapher-panel';
 import { attachKeyboard, moveView } from './ui/keyboard';
 import { attachPointer } from './ui/pointer';
@@ -20,7 +22,10 @@ function boot(host: HTMLElement): void {
   canvas.className = 'stage pannable';
   host.append(canvas);
 
-  const runner = new SceneRunner([createGrapherScene]);
+  const query = new URLSearchParams(location.search);
+  const embedded = host.matches('main.grapher') && query.get('embed') === '1';
+  const fullApp = host.matches('main.grapher') && !embedded;
+  const runner = new SceneRunner([embedded ? () => createEmbedScene(query.get('example')) : createGrapherScene]);
   runner.select(0);
   const scene = runner.scene;
   if (!scene || !isGrapherScene(scene)) throw new Error('Could not initialise the grapher');
@@ -30,10 +35,8 @@ function boot(host: HTMLElement): void {
   if (import.meta.env.MODE === 'test') {
     Object.defineProperty(canvas, 'readGrid', { value: () => grid.toString() });
   }
-  const query = new URLSearchParams(location.search);
   const debug = query.has('debug');
   const dark = matchMedia('(prefers-color-scheme: dark)');
-  const fullApp = host.matches('main.grapher');
   const capture = () => serializeGraph(scene, runner);
   const replaceUrl = (url: URL): void => {
     if (!fullApp) return;
@@ -53,6 +56,7 @@ function boot(host: HTMLElement): void {
     scene.state.theme = name;
     host.dataset.theme = name;
     renderer.setTheme(name);
+    redrawStill();
   };
   const followSystem = () => applyTheme(dark.matches ? 'terminal' : 'paper');
   const initialTheme = (): void => {
@@ -74,20 +78,126 @@ function boot(host: HTMLElement): void {
       replaceUrl(url);
     }
   };
-  initialTheme();
   const targetFps = matchMedia('(pointer: coarse)').matches ? 30 : 60;
   const adaptive = new AdaptiveQuality({ targetFps });
   let needsResize = false;
+  let fitFrame = embedded;
   let layout: GridLayout;
 
   const resize = (): void => {
     layout = renderer.resize(adaptive.columns(baseColumns(canvas.clientWidth)));
     grid.resize(layout.cols, layout.rows);
     grid.cellAspect = layout.cellHeight / layout.cellWidth;
+    if (fitFrame) scene.resetView();
     needsResize = false;
   };
+  const draw = (): void => {
+    if (needsResize) resize();
+    grid.clear();
+    runner.draw(grid);
+    if (debug) {
+      const text = `${loop.fps.toFixed(0)} fps · ${loop.workMs.toFixed(1)} ms · ${grid.width}×${grid.height}`;
+      grid.text(Math.max(0, Math.floor((grid.width - text.length) / 2)), grid.height - 1, text, 'grid');
+    }
+    renderer.draw(grid);
+  };
+  const loop = new Loop(
+    ({ dt, fps, workMs }) => {
+      if (adaptive.sample(fps, workMs, dt)) needsResize = true;
+      runner.advance(dt);
+      if (!embedded) panel.sync();
+      draw();
+    },
+    {
+      request: (callback) => requestAnimationFrame(callback),
+      cancel: (id) => cancelAnimationFrame(id),
+    },
+  );
+  // A paused embed has no animation callbacks. Edits and layout changes
+  // still need a single paint at the frozen time.
+  const redrawStill = (): void => {
+    if (embedded && !runner.playing && !document.hidden) draw();
+  };
+  const invalidate = (): void => {
+    needsResize = true;
+    redrawStill();
+  };
+  const schedule = (): void => {
+    if (document.hidden || (embedded && !runner.playing)) {
+      loop.stop();
+      redrawStill();
+    } else {
+      adaptive.reset();
+      loop.start();
+    }
+  };
+  new ResizeObserver(invalidate).observe(canvas);
+  window.visualViewport?.addEventListener('resize', invalidate);
+  document.fonts.load(`16px ${theme.fonts.canvas}`).then(invalidate, invalidate);
+  document.addEventListener('visibilitychange', schedule);
+  initialTheme();
+  labelGrapher(canvas, scene, embedded);
+
+  if (embedded) {
+    let suspended = false;
+    const reducedMotion = watchReducedMotion((reduced) => {
+      if (reduced) {
+        wantsPlayback = false;
+        syncPlayback();
+      }
+    });
+    let wantsPlayback = !reducedMotion();
+    const syncPlayback = () => {
+      if (wantsPlayback && !suspended) runner.play();
+      else runner.pause();
+      ui.setPlaying(runner.playing, suspended);
+      schedule();
+    };
+    const view = {
+      pan(dx: number, dy: number) {
+        fitFrame = false;
+        scene.pan(dx, dy);
+        redrawStill();
+      },
+      zoom(factor: number, x: number, y: number) {
+        fitFrame = false;
+        scene.zoom(factor, x, y);
+        redrawStill();
+      },
+      resetView() {
+        fitFrame = true;
+        scene.resetView();
+        redrawStill();
+      },
+    };
+    const ui = mountEmbed(host, canvas, scene, {
+      link, redraw: redrawStill, resetView: view.resetView,
+      togglePlay() {
+        wantsPlayback = !wantsPlayback;
+        syncPlayback();
+      },
+    });
+    attachPointer(canvas, view, () => layout, ui.active);
+    attachKeyboard(canvas, view, () => layout);
+    resize();
+    syncPlayback();
+    if (runner.playing && !document.hidden) draw();
+    ui.updateLink();
+    connectEmbed({
+      pause() {
+        suspended = true;
+        syncPlayback();
+      },
+      resume() {
+        suspended = false;
+        syncPlayback();
+      },
+      theme: chooseTheme,
+    });
+    return;
+  }
+
   resize();
-  labelGrapher(canvas, scene);
   attachPointer(canvas, scene, () => layout);
 
   const setPlaying = (playing: boolean): void => {
@@ -112,8 +222,7 @@ function boot(host: HTMLElement): void {
       // A sheet snap changes the visible grid immediately, before the next
       // ResizeObserver callback. Keep pointer coordinates in the new view.
       resize();
-      runner.draw(grid);
-      renderer.draw(grid);
+      draw();
     },
   });
   attachKeyboard(host, scene, () => layout, panel.run);
@@ -145,41 +254,6 @@ function boot(host: HTMLElement): void {
     window.addEventListener('hashchange', openLink);
   }
 
-  const loop = new Loop(
-    ({ dt, fps, workMs }) => {
-      if (adaptive.sample(fps, workMs, dt) || needsResize) resize();
-      runner.advance(dt);
-      panel.sync();
-      grid.clear();
-      runner.draw(grid);
-      if (debug) {
-        const text = `${fps.toFixed(0)} fps · ${workMs.toFixed(1)} ms · ${grid.width}×${grid.height}`;
-        grid.text(Math.max(0, Math.floor((grid.width - text.length) / 2)), grid.height - 1, text, 'grid');
-      }
-      renderer.draw(grid);
-    },
-    {
-      request: (callback) => requestAnimationFrame(callback),
-      cancel: (id) => cancelAnimationFrame(id),
-    },
-  );
-
-  const invalidate = (): void => {
-    needsResize = true;
-  };
-  new ResizeObserver(invalidate).observe(canvas);
-  window.visualViewport?.addEventListener('resize', invalidate);
-  document.fonts.load(`16px ${theme.fonts.canvas}`).then(invalidate, invalidate);
-
-  const schedule = (): void => {
-    if (document.hidden) {
-      loop.stop();
-    } else {
-      adaptive.reset();
-      loop.start();
-    }
-  };
-  document.addEventListener('visibilitychange', schedule);
   schedule();
 }
 

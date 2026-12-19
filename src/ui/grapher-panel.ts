@@ -4,7 +4,7 @@ import { evaluateConstant } from '../math/compile';
 import type { GrapherScene } from '../scenes/grapher';
 import type { Expression, Slider } from '../scenes/grapher/state';
 import { el, type Attributes } from './dom';
-import { describeError } from './expression-error';
+import { createEditor } from './expression-error';
 import { actionFor, shortcuts, type Action } from './keyboard';
 import { createSharingControls, type SharingActions } from './sharing';
 import { attachSheet } from './sheet';
@@ -199,8 +199,7 @@ export function mountGrapherPanel(
     const errorId = `${prefix}-expression-error-${id}`;
     const select = el('button', 'expression-select', { type: 'button' });
     const input = el('input', 'expression-input', { ...TEXT_INPUT, 'aria-describedby': errorId });
-    const highlight = el('div', 'error-highlight', { 'aria-hidden': 'true' });
-    const editor = el('div', 'expression-editor', {}, [input, highlight]);
+    const { editor, showError } = createEditor(input);
     const remove = el('button', 'expression-remove', { type: 'button' }, ['×']);
     const rangeSymbol = el('span');
     const from = el('input', 'bound', TEXT_INPUT);
@@ -221,21 +220,12 @@ export function mountGrapherPanel(
       renderExpressions();
       renderSliders();
     });
-    const alignHighlight = () => { highlight.scrollLeft = input.scrollLeft; };
-    input.addEventListener('scroll', alignHighlight);
     const syncError = (): void => {
       const { source, error: issue, curve } = expression;
       setInvalid(input, !!issue);
-      error.hidden = highlight.hidden = !issue;
-      error.replaceChildren();
-      highlight.replaceChildren();
+      error.hidden = !issue;
+      error.textContent = showError(source, issue);
       if (!issue) return;
-      const { start, end, message } = describeError(source, issue);
-      if (end > start) {
-        highlight.append(source.slice(0, start), el('mark', '', {}, [source.slice(start, end)]), source.slice(end));
-        alignHighlight();
-      }
-      error.append(message);
       if (curve) error.append(el('div', 'stale-expression', {}, [
         el('strong', '', {}, ['Stale curve: ']), el('code', '', {}, [curve.source]),
       ]));

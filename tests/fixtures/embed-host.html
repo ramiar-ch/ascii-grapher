@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ASCII Grapher embed host</title>
+    <style>
+      /*theme:variables*/
+      body { margin: 0 auto; max-width: 1200px; color: var(--fg); background: var(--bg); font: 1rem/1.4 serif; }
+      header, footer { padding: 0.75rem; }
+      h1 { margin: 0; font-size: 1.25rem; }
+      nav { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+      button { min-height: 44px; font: inherit; }
+      iframe { display: block; border: 0; width: 100%; height: clamp(300px, 60vh, 560px); }
+      footer { min-height: 110vh; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>ASCII Grapher embed host</h1>
+      <p id="status" role="status">Waiting for grapher:ready</p>
+      <nav aria-label="Parent commands">
+        <button data-command="pause">Pause</button>
+        <button data-command="resume">Resume</button>
+        <button data-command="theme" data-name="terminal">Terminal</button>
+        <button data-command="theme" data-name="paper">Paper</button>
+      </nav>
+    </header>
+    <main>
+      <iframe title="Embedded ASCII Grapher"></iframe>
+    </main>
+    <footer>Scroll here, then try scrolling over the graph before and after clicking it.</footer>
+    <script type="module">
+      const frame = document.querySelector('iframe');
+      const url = new URL('../../', location.href);
+      url.search = location.search;
+      if (location.hostname === 'localhost' && url.searchParams.has('cross-origin')) {
+        url.hostname = '127.0.0.1';
+        url.searchParams.delete('cross-origin');
+      }
+      url.searchParams.set('embed', '1');
+      window.addEventListener('message', (event) => {
+        if (event.origin !== url.origin || event.source !== frame.contentWindow) return;
+        if (event.data?.type === 'grapher:ready') document.querySelector('#status').textContent = 'grapher:ready';
+      });
+      for (const button of document.querySelectorAll('button')) {
+        button.addEventListener('click', () => {
+          frame.contentWindow.postMessage({
+            type: `grapher:${button.dataset.command}`, name: button.dataset.name,
+          }, url.origin);
+        });
+      }
+      frame.src = url.href;
+    </script>
+  </body>
+</html>
