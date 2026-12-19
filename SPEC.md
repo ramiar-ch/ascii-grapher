@@ -142,6 +142,18 @@ swatches have separate numeric contrast tests because axe cannot read pixels.
   shares the origin. Catch storage failures and report unavailable or full
   storage without crashing.
 
+Version 1 uses the same JSON for named saves and links. Encode link JSON as
+UTF-8, then unpadded base64url. Store expression order, source, colour token
+or hex, range, and any unfinished draft alongside its last valid source.
+Include the selected index (`-1` for axes only), active sliders including
+step and sweep direction, camera centre and half-width, theme, elapsed time
+and play state. A restored theme overrides system and query preferences;
+reduced motion starts playback paused. Keep the v1 reader for older links.
+
+Named saves use `ascii-grapher:save:<name>` in this browser. Confirm replacing
+or deleting a save. A damaged save leaves the current graph intact. If the
+clipboard is unavailable, show a selectable link for manual copying.
+
 ## Phase 5 - Shortcuts, errors and mobile
 
 Keep shortcuts in one map. Do not fire them while typing. Keep arrows to pan,

@@ -13,6 +13,33 @@ function controls() {
 }
 
 describe('canvas event wiring', () => {
+  it('leaves shortcuts alone in editable controls and during composition, modifier chords and repeats', () => {
+    const { view, layout } = controls();
+    const host = document.createElement('section');
+    const run = vi.fn();
+    const detach = attachKeyboard(host, view, () => layout, run);
+    const press = (node: HTMLElement, key: string, options: KeyboardEventInit = {}) =>
+      node.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
+    for (const tag of ['input', 'textarea', 'select', 'div']) {
+      const field = document.createElement(tag);
+      if (tag === 'div') field.setAttribute('contenteditable', 'true');
+      host.append(field);
+      for (const key of ['n', 't', 'l', 's', ' ', '?', 'ArrowRight', '0', '+']) expect(press(field, key)).toBe(true);
+    }
+    for (const options of [{ metaKey: true }, { altKey: true }, { ctrlKey: true }, { isComposing: true }]) {
+      expect(press(host, 's', options)).toBe(true);
+    }
+    press(host, 'n', { repeat: true });
+    expect(run).not.toHaveBeenCalled();
+    expect(view.pan).not.toHaveBeenCalled();
+    expect(view.zoom).not.toHaveBeenCalled();
+    expect(view.resetView).not.toHaveBeenCalled();
+    expect(press(host, 'N')).toBe(false);
+    expect(run).toHaveBeenCalledWith('add');
+    detach();
+    expect(press(host, 'n')).toBe(true);
+  });
+
   it('pans in cells, pinches around the midpoint and releases cancelled touches', () => {
     const { canvas, view, layout, pointer } = controls();
     const detach = attachPointer(canvas, view, () => layout);
@@ -29,6 +56,27 @@ describe('canvas event wiring', () => {
     pointer('pointermove', 2, 10, 20);
     expect(view.pan).toHaveBeenCalledTimes(2);
     detach();
+  });
+
+  it('returns focus to the canvas on touch and stops panning if capture is lost', () => {
+    const { canvas, view, layout, pointer } = controls();
+    const input = document.createElement('input');
+    canvas.tabIndex = 0;
+    document.body.append(input, canvas);
+    const detach = attachPointer(canvas, view, () => layout);
+    try {
+      input.focus();
+      pointer('pointerdown', 1, 20, 20);
+      expect(document.activeElement).toBe(canvas);
+      pointer('lostpointercapture', 1, 20, 20);
+      pointer('pointermove', 1, 50, 50);
+      expect(view.pan).not.toHaveBeenCalled();
+      expect(canvas.classList.contains('dragging')).toBe(false);
+    } finally {
+      detach();
+      input.remove();
+      canvas.remove();
+    }
   });
 
   it('anchors wheel zoom to the canvas, not the page, and detaches cleanly', () => {

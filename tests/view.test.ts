@@ -101,6 +101,10 @@ describe('gridline spacing', () => {
     expect(ticks(-1, 1, 0.5)).toEqual([-1, -0.5, 0, 0.5, 1]);
   });
 
+  it('skips ticks when a large camera offset exceeds safe integer spacing', () => {
+    expect(ticks(1e15, 1e15 + 1, 0.01)).toEqual([]);
+  });
+
   it('labels ticks with the decimals the step needs', () => {
     expect(formatTick(2, 1)).toBe('2');
     expect(formatTick(-1.5, 0.5)).toBe('−1.5');

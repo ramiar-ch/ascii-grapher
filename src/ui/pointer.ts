@@ -40,6 +40,8 @@ export function attachPointer(
     'pointerdown',
     (event) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      // Touch drags do not produce a click to move focus out of the editor.
+      if (pointers.size === 0) target.focus({ preventScroll: true });
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       target.setPointerCapture(event.pointerId);
       target.classList.add('dragging');
@@ -68,6 +70,7 @@ export function attachPointer(
 
   target.addEventListener('pointerup', release, { signal });
   target.addEventListener('pointercancel', release, { signal });
+  target.addEventListener('lostpointercapture', release, { signal });
 
   target.addEventListener(
     'wheel',

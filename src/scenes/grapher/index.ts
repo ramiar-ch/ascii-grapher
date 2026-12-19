@@ -11,6 +11,8 @@ const DEFAULT_GRAPH: Preset = { expressions: [{ source: INITIAL_EXPRESSION }] };
 
 export interface GrapherScene extends Scene {
   readonly state: GrapherState;
+  readonly camera: Camera;
+  restore(state: GrapherState, camera?: Camera): void;
   pan(dxCells: number, dyCells: number): void;
   zoom(factor: number, cellX: number, cellY: number): void;
   resetView(): void;
@@ -30,7 +32,7 @@ function fitLabel(text: string, width: number): string {
 }
 
 export function createGrapherScene(preset: Preset = DEFAULT_GRAPH): GrapherScene {
-  const state = new GrapherState();
+  let state = new GrapherState();
   const context = new PlotContext();
   let camera: Camera | undefined;
   let viewport: Viewport = { width: 0, height: 0, cellAspect: 2 };
@@ -44,7 +46,12 @@ export function createGrapherScene(preset: Preset = DEFAULT_GRAPH): GrapherScene
     title: 'ASCII Grapher',
     description:
       'Type explicit, parametric, polar or implicit equations to plot them in text characters, with a slider for each parameter.',
-    state,
+    get state() { return state; },
+    get camera() { return { ...current() }; },
+    restore(next, view) {
+      state = next;
+      camera = view;
+    },
     init() {
       if (state.expressions.length === 0) applyPreset(state, preset);
     },

@@ -12,6 +12,10 @@ for (const theme of ['paper', 'terminal', 'amber', 'high-contrast']) {
     await page.getByRole('textbox', { name: 'Expression 2' }).fill('r = 2');
     await page.getByRole('textbox', { name: 'Expression 1', exact: true }).fill('y = sin(');
     await expect(page.getByRole('status')).toContainText('column');
+    await page.getByRole('button', { name: 'Saved graphs' }).click();
+    await page.getByRole('textbox', { name: 'Graph name' }).fill('Draft');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Load Draft' })).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations).toEqual([]);
   });
