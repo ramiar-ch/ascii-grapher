@@ -31,6 +31,11 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox webkit
       - name: Run browser, accessibility and canvas tests
         run: npm run test:e2e ${{ inputs.update_snapshots && '-- --update-snapshots=changed' || '' }}
+      - name: Package the checked production build for Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
       - name: Upload canvas baselines for review
         if: inputs.update_snapshots
         uses: actions/upload-artifact@v7
@@ -45,3 +50,36 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 14
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to GitHub Pages
+        id: publish
+        uses: actions/deploy-pages@v5
+
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Check the live app and embed
+        run: node scripts/smoke.mjs https://ramiar-ch.github.io/ascii-grapher/
