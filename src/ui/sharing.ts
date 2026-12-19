@@ -151,5 +151,15 @@ export function createSharingControls(prefix: string, actions: SharingActions) {
     if (!library.hidden) withSaves(renderList);
   });
 
-  return { element, notify };
+  return {
+    element,
+    notify,
+    copy: () => copy.click(),
+    save() {
+      if (library.hidden) toggle.click();
+      else if (renaming !== undefined) editName();
+      name.focus();
+      name.select();
+    },
+  };
 }

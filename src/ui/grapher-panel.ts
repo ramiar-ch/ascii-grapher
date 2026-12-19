@@ -1,11 +1,14 @@
 import './grapher-panel.css';
 import { contrast, curveColor, parseHex, parseTheme, swatches, themes, type ThemeName } from '../core/theme';
 import { evaluateConstant } from '../math/compile';
-import { formatError } from '../math/lexer';
 import type { GrapherScene } from '../scenes/grapher';
 import type { Expression, Slider } from '../scenes/grapher/state';
 import { el, type Attributes } from './dom';
+import { describeError } from './expression-error';
+import { actionFor, shortcuts, type Action } from './keyboard';
 import { createSharingControls, type SharingActions } from './sharing';
+import { attachSheet } from './sheet';
+import { createShortcutHelp } from './shortcut-help';
 
 let nextPanelId = 1;
 
@@ -49,9 +52,7 @@ interface Row {
   from: HTMLInputElement;
   to: HTMLInputElement;
   syncRange(): void;
-  error: HTMLDivElement;
-  caret: HTMLSpanElement;
-  message: HTMLSpanElement;
+  syncError(): void;
 }
 
 interface SliderRow {
@@ -66,6 +67,7 @@ interface SliderRow {
 
 export interface GrapherPanel {
   sync(): void;
+  run(action: Action): void;
   showLinkError(): void;
   setPlaying(playing: boolean): void;
   dispose(): void;
@@ -77,6 +79,7 @@ export function mountGrapherPanel(
   togglePlay: () => void,
   chooseTheme: (name: ThemeName) => void = (name) => { scene.state.theme = name; },
   sharing?: SharingActions,
+  view?: { move(action: Action): void; resize(): void },
 ): GrapherPanel {
   let { state } = scene;
   const prefix = `grapher-${nextPanelId++}`;
@@ -85,14 +88,31 @@ export function mountGrapherPanel(
 
   const toggle = el('button', 'panel-toggle', { type: 'button', 'aria-controls': `${prefix}-body` }, [scene.title]);
   const playback = el('button', 'panel-button', { type: 'button' }, ['Pause']);
-  const reset = el('button', 'panel-button', { type: 'button' }, ['Reset view']);
+  const reset = el('button', 'panel-button reset', {
+    type: 'button', 'aria-label': 'Reset view', title: 'Reset view',
+  }, ['Reset view']);
+  const help = el('button', 'panel-button help-button', {
+    type: 'button', 'aria-label': 'Keyboard shortcuts', 'aria-haspopup': 'dialog', title: 'Keyboard shortcuts',
+  }, ['?']);
+  const dialog = createShortcutHelp(prefix);
   const list = el('ol', 'expressions');
+  const stale = el('div', 'stale-curves');
   const add = el('button', 'add-expression', { type: 'button' }, ['+ Add expression']);
   const scheme = el('select', 'theme-select', { 'aria-label': 'Theme' }, Object.entries(themes).map(([value, palette]) =>
     el('option', '', { value }, [palette.name])));
+  const nextTheme = el('button', 'sheet-only next-theme', {
+    type: 'button', 'aria-label': 'Next theme', title: 'Next theme',
+  }, ['↻']);
   const actions = el('div', 'panel-actions', {}, [add, el('label', 'theme-label', {}, [
     el('span', '', {}, ['Theme']), scheme,
-  ])]);
+  ]), nextTheme]);
+  const camera = el('div', 'sheet-only camera-controls', { role: 'group', 'aria-label': 'Pan and zoom' });
+  for (const { action, label, display } of shortcuts) {
+    if (!['left', 'right', 'up', 'down', 'in', 'out'].includes(action)) continue;
+    const button = el('button', 'panel-button', { type: 'button', 'aria-label': label }, [display]);
+    button.addEventListener('click', () => view?.move(action));
+    camera.append(button);
+  }
   const hex = el('input', 'curve-hex', {
     ...TEXT_INPUT, 'aria-label': 'Custom hex colour', 'aria-describedby': `${prefix}-colour-note`,
   });
@@ -109,22 +129,15 @@ export function mountGrapherPanel(
   });
   const colors = el('div', 'curve-colours', { role: 'group' }, [...buttons, hex, note]);
   const sliders = el('div', 'sliders');
-  const body = el('div', 'panel-body', { id: `${prefix}-body` }, [list, colors, actions, sliders]);
+  const body = el('div', 'panel-body', { id: `${prefix}-body` }, [list, colors, actions, camera, sliders]);
   const controls = sharing && createSharingControls(prefix, sharing);
   if (controls) body.prepend(controls.element);
-  const panel = el('aside', 'panel', { 'aria-label': scene.title }, [
-    el('div', 'panel-head', {}, [el('h1', '', {}, [toggle]), playback, reset]),
-    body,
-  ]);
-
-  const setOpen = (open: boolean): void => {
-    body.hidden = !open;
-    toggle.setAttribute('aria-expanded', String(open));
-  };
-  setOpen((host.clientWidth || innerWidth) > 640 && (host.clientHeight || innerHeight) > 480);
-  toggle.addEventListener('click', () => setOpen(body.hidden !== false));
+  const head = el('div', 'panel-head', {}, [el('h1', '', {}, [toggle]), playback, reset, help]);
+  const panel = el('aside', 'panel', { 'aria-label': scene.title }, [head, stale, body, dialog]);
+  const sheet = attachSheet(host, panel, head, toggle, body, view?.resize);
   playback.addEventListener('click', togglePlay);
   reset.addEventListener('click', () => scene.resetView());
+  help.addEventListener('click', () => dialog.showModal());
 
   let displayedTheme: ThemeName;
   let displayedSelection: number | undefined;
@@ -159,6 +172,11 @@ export function mountGrapherPanel(
     if (name) chooseTheme(name);
     renderColors();
   });
+  const cycleTheme = () => {
+    scheme.selectedIndex = (scheme.selectedIndex + 1) % scheme.options.length;
+    scheme.dispatchEvent(new Event('change'));
+  };
+  nextTheme.addEventListener('click', cycleTheme);
   const applyHex = (): void => {
     const color = parseHex(hex.value);
     if (!color || !state.selected) {
@@ -171,8 +189,9 @@ export function mountGrapherPanel(
   };
   hex.addEventListener('change', applyHex);
   hex.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
     if (event.key === 'Enter') applyHex();
-    if (event.key === 'Escape') renderColors();
+    if (actionFor(event.key) === 'escape') renderColors();
   });
 
   const createRow = (expression: Expression): Row => {
@@ -180,15 +199,15 @@ export function mountGrapherPanel(
     const errorId = `${prefix}-expression-error-${id}`;
     const select = el('button', 'expression-select', { type: 'button' });
     const input = el('input', 'expression-input', { ...TEXT_INPUT, 'aria-describedby': errorId });
+    const highlight = el('div', 'error-highlight', { 'aria-hidden': 'true' });
+    const editor = el('div', 'expression-editor', {}, [input, highlight]);
     const remove = el('button', 'expression-remove', { type: 'button' }, ['×']);
     const rangeSymbol = el('span');
     const from = el('input', 'bound', TEXT_INPUT);
     const to = el('input', 'bound', TEXT_INPUT);
     const range = el('div', 'expression-range', {}, [rangeSymbol, ' from ', from, ' to ', to]);
-    const caret = el('span', 'error-caret', { 'aria-hidden': 'true' });
-    const message = el('span', 'error-message');
-    const error = el('div', 'expression-error', { id: errorId, role: 'status' }, [caret, message]);
-    const item = el('li', 'expression', {}, [select, input, remove, range, error]);
+    const error = el('div', 'expression-error', { id: errorId, role: 'status' });
+    const item = el('li', 'expression', {}, [select, editor, remove, range, error]);
     input.value = expression.source;
 
     const choose = (): void => {
@@ -202,9 +221,25 @@ export function mountGrapherPanel(
       renderExpressions();
       renderSliders();
     });
-    input.addEventListener('scroll', () => {
-      caret.style.transform = `translateX(${-input.scrollLeft}px)`;
-    });
+    const alignHighlight = () => { highlight.scrollLeft = input.scrollLeft; };
+    input.addEventListener('scroll', alignHighlight);
+    const syncError = (): void => {
+      const { source, error: issue, curve } = expression;
+      setInvalid(input, !!issue);
+      error.hidden = highlight.hidden = !issue;
+      error.replaceChildren();
+      highlight.replaceChildren();
+      if (!issue) return;
+      const { start, end, message } = describeError(source, issue);
+      if (end > start) {
+        highlight.append(source.slice(0, start), el('mark', '', {}, [source.slice(start, end)]), source.slice(end));
+        alignHighlight();
+      }
+      error.append(message);
+      if (curve) error.append(el('div', 'stale-expression', {}, [
+        el('strong', '', {}, ['Stale curve: ']), el('code', '', {}, [curve.source]),
+      ]));
+    };
     remove.addEventListener('click', () => {
       state.remove(id);
       renderExpressions();
@@ -232,10 +267,11 @@ export function mountGrapherPanel(
     from.addEventListener('change', applyRange);
     to.addEventListener('change', applyRange);
 
-    return { item, select, input, remove, range, rangeSymbol, from, to, syncRange, error, caret, message };
+    return { item, select, input, remove, range, rangeSymbol, from, to, syncRange, syncError };
   };
 
   const renderExpressions = (): void => {
+    const retained: number[] = [];
     for (const [id, row] of rows) {
       if (!state.expressions.some((expression) => expression.id === id)) {
         row.item.remove();
@@ -265,12 +301,10 @@ export function mountGrapherPanel(
         row.to.setAttribute('aria-label', `${RANGE_SYMBOL[form]} to, expression ${number}`);
       }
 
-      const { error } = expression;
-      setInvalid(row.input, error !== undefined);
-      row.error.hidden = error === undefined;
-      row.caret.textContent = error ? ' '.repeat(Math.max(0, error.column - 1)) + '^' : '';
-      row.message.textContent = error ? formatError(error) : '';
+      row.syncError();
+      if (expression.error && expression.curve) retained.push(number);
     });
+    stale.textContent = retained.length ? `Stale curve${retained.length > 1 ? 's' : ''}: ${retained.join(', ')}` : '';
     renderColors();
   };
 
@@ -365,8 +399,26 @@ export function mountGrapherPanel(
   host.append(panel);
 
   return {
+    run(action) {
+      switch (action) {
+        case 'play': togglePlay(); break;
+        case 'help': dialog.showModal(); break;
+        case 'theme': cycleTheme(); break;
+        case 'add':
+          sheet.open();
+          add.click();
+          break;
+        case 'save':
+        case 'link':
+          sheet.open();
+          body.scrollTop = 0;
+          if (action === 'save') controls?.save();
+          else controls?.copy();
+          break;
+      }
+    },
     showLinkError() {
-      setOpen(true);
+      sheet.open();
       body.scrollTop = 0;
       controls?.notify('This graph link is invalid or unsupported. Showing the default graph.');
     },
@@ -408,6 +460,7 @@ export function mountGrapherPanel(
       }
     },
     dispose() {
+      sheet.dispose();
       panel.remove();
     },
   };

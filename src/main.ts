@@ -11,7 +11,7 @@ import { graphHash, readGraphHash, serializeGraph, type RestoredGraph } from './
 import { GrapherState } from './scenes/grapher/state';
 import { labelGrapher } from './ui/a11y';
 import { mountGrapherPanel } from './ui/grapher-panel';
-import { attachKeyboard } from './ui/keyboard';
+import { attachKeyboard, moveView } from './ui/keyboard';
 import { attachPointer } from './ui/pointer';
 import { mountPlayOverlay, watchReducedMotion } from './ui/reduced-motion';
 
@@ -89,7 +89,6 @@ function boot(host: HTMLElement): void {
   resize();
   labelGrapher(canvas, scene);
   attachPointer(canvas, scene, () => layout);
-  attachKeyboard(canvas, scene, () => layout);
 
   const setPlaying = (playing: boolean): void => {
     if (playing) runner.play();
@@ -107,7 +106,17 @@ function boot(host: HTMLElement): void {
   };
   const panel = mountGrapherPanel(host, scene, () => setPlaying(!runner.playing), chooseTheme, {
     capture, link, load: restore,
+  }, {
+    move: (action) => moveView(action, false, layout.cols, layout.rows, scene),
+    resize() {
+      // A sheet snap changes the visible grid immediately, before the next
+      // ResizeObserver callback. Keep pointer coordinates in the new view.
+      resize();
+      runner.draw(grid);
+      renderer.draw(grid);
+    },
   });
+  attachKeyboard(host, scene, () => layout, panel.run);
   const overlay = mountPlayOverlay(host, () => setPlaying(true));
   const reducedMotion = watchReducedMotion((reduced) => setPlaying(!reduced));
   setPlaying(!reducedMotion());

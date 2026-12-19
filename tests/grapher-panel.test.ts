@@ -22,6 +22,36 @@ function edit(input: HTMLInputElement, value: string, event = 'change'): void {
 afterEach(() => document.body.replaceChildren());
 
 describe('grapher panel', () => {
+  it.each([
+    ['y = bogus(x)', 'bogus', 'spelling'],
+    ['y = sin x', 'sin', 'parentheses'],
+    ['y = sin(cos(x)', '(', 'Close'],
+    ['y = x 12.5', '12.5', 'operator'],
+    ['y = sin(', '(', 'value'],
+    ['y = θ + x', 'θ', 'cannot be used'],
+    ['y = theta + x', 'theta', 'cannot be used'],
+    ['y = x + #', '#', 'unsupported'],
+  ])('marks the token in %s, then clears the stale label when repaired', (text, token, hint) => {
+    const { input, host } = mount();
+    const field = input('Expression 1');
+    edit(field, text, 'input');
+    expect(host.querySelector('mark')?.textContent).toBe(token);
+    expect(host.querySelector('.error-highlight')?.textContent).toBe(text);
+    expect(host.querySelector('.expression-error')?.textContent).toContain(hint);
+    expect(host.querySelector('.stale-expression')?.textContent).toContain('y = a*x');
+    edit(field, 'y = x', 'input');
+    expect(host.querySelector('mark, .stale-expression')).toBeNull();
+    expect(host.querySelector('.stale-curves')?.textContent).toBe('');
+  });
+
+  it('does not mark a nonexistent curve stale', () => {
+    const { input, host } = mount();
+    host.querySelector<HTMLButtonElement>('.add-expression')!.click();
+    edit(input('Expression 2'), 'y = <', 'input');
+    expect(host.querySelector('mark')?.textContent).toBe('<');
+    expect(host.querySelector('.stale-expression')).toBeNull();
+  });
+
   it('applies swatches and custom colours only to the selected expression', () => {
     const { host, input, scene, panel } = mount();
     const first = scene.state.selected!;
