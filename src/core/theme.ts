@@ -32,10 +32,6 @@ export const themes = {
     accent: '#FFB726', blue: '#87BFFF', teal: '#6DDFCE', violet: '#D2A5FF',
     copper: '#FF8961', pink: '#FF93BB', lime: '#C4E679', slate: '#E7DED2',
   }),
-  'high-contrast': palette('High Contrast', '#000000', '#FFFFFF', '#FFFFFF', {
-    accent: '#FFFF00', blue: '#7DACFF', teal: '#00FFFF', violet: '#E699FF',
-    copper: '#FF924D', pink: '#FF79AD', lime: '#81FF4A', slate: '#E4ECFF',
-  }),
 };
 
 export type ThemeName = keyof typeof themes;
@@ -73,7 +69,7 @@ export const theme = {
   ramp: ' .:-=+*#%@',
   fonts: {
     canvas: '"JetBrains Mono", monospace',
-    ui: '"Source Serif 4", Georgia, serif',
+    ui: '"JetBrains Mono", monospace',
   },
   lineHeight: 1.2,
   density: {

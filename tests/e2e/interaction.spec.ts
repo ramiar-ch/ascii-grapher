@@ -106,8 +106,13 @@ test('sheet supports all three positions, camera buttons and rotation without lo
     await button(page, 'Reset view').click();
     await expect.poll(() => grid(canvas)).toBe(home);
   }
+  const theme = page.getByRole('combobox', { name: 'Theme' });
+  const previous = await theme.inputValue();
   await button(page, 'Next theme').click();
-  await expect(page).toHaveURL(/theme=/);
+  const chosen = await theme.inputValue();
+  expect(chosen).not.toBe(previous);
+  expect(new URL(page.url()).searchParams.has('theme')).toBe(false);
+  expect(await page.evaluate(() => localStorage.getItem('ascii-grapher:theme'))).toBe(chosen);
   await button(page, 'Expand sheet').click();
   await expect(panel).toHaveAttribute('data-position', 'full');
   await button(page, 'Saved graphs').click();

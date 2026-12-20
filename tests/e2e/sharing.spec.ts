@@ -4,7 +4,7 @@ import { grid, loadGraph, openPanel } from './helpers';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 
-test('a copied link restores the exact paused frame in another tab without local saves', async ({ page }) => {
+test('a copied link restores the exact paused frame without the theme or local saves', async ({ page, browser, baseURL }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: {
       writeText: async (text: string) => { document.documentElement.dataset.copied = text; },
@@ -29,13 +29,18 @@ test('a copied link restores the exact paused frame in another tab without local
   const link = await page.locator('html').getAttribute('data-copied');
   expect(link).toBe(page.url());
   expect(link).toMatch(/#s=[\w-]+$/);
+  const snapshot = JSON.parse(Buffer.from(new URL(link!).hash.slice(3), 'base64url').toString());
+  expect(snapshot.version).toBe(2);
+  expect(snapshot).not.toHaveProperty('theme');
   const before = await grid(canvas);
-  const other = await page.context().newPage();
+  // A fresh context has no stored theme: the link keeps the viewer's default.
+  const context = await browser.newContext({ baseURL });
   try {
+    const other = await context.newPage();
     await other.goto(link!);
     await openPanel(other);
     await expect(button(other, 'Play')).toBeVisible();
-    await expect(other.getByRole('combobox', { name: 'Theme' })).toHaveValue('amber');
+    await expect(other.getByRole('combobox', { name: 'Theme' })).toHaveValue('paper');
     await expect(field(other, 'Expression 2')).toHaveValue('r = 2cos(3θ)');
     await expect(field(other, 'θ to, expression 2')).toHaveValue('pi');
     await expect(field(other, 'Custom hex colour')).toHaveValue('#76C5FF');
@@ -43,7 +48,7 @@ test('a copied link restores the exact paused frame in another tab without local
     await expect(field(other, 'a maximum')).toHaveValue('5');
     await expect.poll(() => grid(other.getByRole('application'))).toBe(before);
   } finally {
-    await other.close();
+    await context.close();
   }
 });
 

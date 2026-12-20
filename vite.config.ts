@@ -7,7 +7,6 @@ const variables = (name: ThemeName) => Object.entries(themeVariables(name))
   .join(' ');
 const rules = [
   `:root { ${variables('paper')} }`,
-  `@media (prefers-color-scheme: dark) { :root { ${variables('terminal')} } }`,
   ...Object.keys(themes).map((name) => `[data-theme="${name}"] { ${variables(name as ThemeName)} }`),
 ].join('\n');
 
