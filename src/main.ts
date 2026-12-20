@@ -36,7 +36,6 @@ function boot(host: HTMLElement): void {
     Object.defineProperty(canvas, 'readGrid', { value: () => grid.toString() });
   }
   const debug = query.has('debug');
-  const dark = matchMedia('(prefers-color-scheme: dark)');
   const capture = () => serializeGraph(scene, runner);
   const replaceUrl = (url: URL): void => {
     if (!fullApp) return;
@@ -58,24 +57,24 @@ function boot(host: HTMLElement): void {
     renderer.setTheme(name);
     redrawStill();
   };
-  const followSystem = () => applyTheme(dark.matches ? 'terminal' : 'paper');
-  const initialTheme = (): void => {
-    const requested = parseTheme(new URLSearchParams(location.search).get('theme'));
-    if (requested) applyTheme(requested);
-    else {
-      followSystem();
-      dark.addEventListener('change', followSystem);
+  // Accessing window.localStorage itself can throw in restricted contexts.
+  const rememberedTheme = (): ThemeName | undefined => {
+    try {
+      return parseTheme(window.localStorage.getItem('ascii-grapher:theme'));
+    } catch {
+      return undefined;
     }
   };
-  const chooseTheme = (name: ThemeName, origin: 'picker' | 'save' | 'link' = 'picker'): void => {
-    dark.removeEventListener('change', followSystem);
+  const initialTheme = (): void => {
+    applyTheme(parseTheme(query.get('theme')) ?? (fullApp ? rememberedTheme() : undefined) ?? 'paper');
+  };
+  const chooseTheme = (name: ThemeName): void => {
     applyTheme(name);
-    if (fullApp && origin !== 'link') {
-      const url = new URL(location.href);
-      url.searchParams.set('theme', name);
-      if (origin === 'save') url.hash = '';
-      else if (url.hash.startsWith('#s=')) url.hash = graphHash(capture());
-      replaceUrl(url);
+    if (!fullApp) return;
+    try {
+      window.localStorage.setItem('ascii-grapher:theme', name);
+    } catch {
+      // Storage may be unavailable; the theme still applies for this visit.
     }
   };
   const targetFps = matchMedia('(pointer: coarse)').matches ? 30 : 60;
@@ -207,10 +206,16 @@ function boot(host: HTMLElement): void {
     overlay.update(reducedMotion() && !playing);
   };
   const restore = (graph: RestoredGraph, origin: 'save' | 'link' = 'save'): void => {
+    // Links and saves no longer carry a theme: keep the viewer's choice.
+    graph.state.theme = scene.state.theme;
     scene.restore(graph.state, graph.camera);
     runner.time = graph.time;
     scene.update(graph.time, 0);
-    chooseTheme(graph.state.theme, origin);
+    if (origin === 'save' && location.hash.startsWith('#s=')) {
+      const url = new URL(location.href);
+      url.hash = '';
+      replaceUrl(url);
+    }
     setPlaying(graph.playing && !reducedMotion());
     panel.sync();
   };
@@ -241,11 +246,12 @@ function boot(host: HTMLElement): void {
         }
       }
       if (graph) return restore(graph, 'link');
-      scene.restore(new GrapherState());
+      const fresh = new GrapherState();
+      fresh.theme = scene.state.theme;
+      scene.restore(fresh);
       scene.init();
       runner.time = 0;
       scene.update(0, 0);
-      initialTheme();
       setPlaying(!reducedMotion());
       panel.sync();
       if (location.hash) panel.showLinkError();

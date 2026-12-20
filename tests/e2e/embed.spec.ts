@@ -49,7 +49,10 @@ test('only the allowed parent can pause, resume and retheme the frame', async ({
   await canvas.evaluate(() => window.postMessage({ type: 'grapher:resume' }, location.origin));
   await page.evaluate(() => {
     const frame = document.querySelector('iframe')!;
-    for (const data of [null, { type: 'grapher:theme', name: 'unknown' }, { type: 'grapher:theme', name: {} }]) {
+    for (const data of [
+      null, { type: 'grapher:theme', name: 'unknown' },
+      { type: 'grapher:theme', name: 'high-contrast' }, { type: 'grapher:theme', name: {} },
+    ]) {
       frame.contentWindow!.postMessage(data, new URL(frame.src).origin);
     }
   });
@@ -71,6 +74,21 @@ test('only the allowed parent can pause, resume and retheme the frame', async ({
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect.poll(frames).not.toBe(hidden);
+});
+
+test('opens Paper without ?theme= regardless of the system scheme or stored theme', async ({ page, baseURL }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.addInitScript(() => {
+    if (window === window.parent) return;
+    try {
+      window.localStorage.setItem('ascii-grapher:theme', 'amber');
+    } catch {
+      // The embed must not touch storage; this only proves it never reads it.
+    }
+  });
+  const frame = await host(page, baseURL!, '?example=explicit');
+  await expect(frame.getByRole('main')).toHaveAttribute('data-theme', 'paper');
+  expect(await frame.getByRole('application').evaluate(() => localStorage.getItem('ascii-grapher:theme'))).toBe('amber');
 });
 
 test('an unlisted parent gets no ready event and cannot control the grapher', async ({ page }) => {
@@ -125,7 +143,8 @@ test('reduced motion paints on demand, then opens the edited state in a new tab'
     expect(snapshot.camera.cx).toBeGreaterThan(0);
     expect(snapshot.playing).toBe(false);
     await expect(app.getByRole('textbox', { name: 'Expression 1', exact: true })).toHaveValue('y = 2sin(x - t)');
-    await expect(app.getByRole('main')).toHaveAttribute('data-theme', 'amber');
+    // Links no longer carry a theme: the new tab keeps its own default.
+    await expect(app.getByRole('main')).toHaveAttribute('data-theme', 'paper');
     await expect(app.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   } finally {
     await app.close();

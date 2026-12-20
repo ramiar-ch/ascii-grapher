@@ -19,9 +19,9 @@ Plot and animate equations in text characters with a browser-based TypeScript en
 | Polar | `r = 2cos(3theta)` | Change `3` to `4` to go from three petals to eight. |
 | Implicit | `x^2 + y^2 = 4 + sin(t)` | Watch the circle expand and contract without solving for `y`. |
 
-- **Explore multiple curves.** Add expressions, assign colours and switch between Paper, Terminal, Amber and High Contrast. A diamond marks the selected curve.
+- **Explore multiple curves.** Add expressions, assign colours and switch between Paper, Terminal and Amber. The full app remembers your choice in this browser. A diamond marks the selected curve.
 - **Edit while the graph runs.** `t` is elapsed time in seconds. Free parameters become sliders with editable ranges, steps and animation. If an edit fails, the offending token is highlighted and the last valid curve stays visible, labelled stale.
-- **Save or share.** Named saves stay in this browser. **Copy link** encodes a versioned snapshot in the URL fragment (`#s=...`). Pause first to share a particular frame. Anyone with the link can read the snapshot, including unfinished edits.
+- **Save or share.** Named saves stay in this browser. **Copy link** encodes a versioned snapshot in the URL fragment (`#s=...`). Pause first to share a particular frame. Anyone with the link can read the snapshot, including unfinished edits. Links and saves keep the viewer's own theme.
 - **Use touch or keyboard.** Drag to pan, pinch or scroll to zoom, and swipe the mobile panel between three heights. With reduced motion enabled, the graph starts paused.
 
 ## How it works
@@ -75,7 +75,7 @@ In the full app, press `?` for help. Shortcuts pause while you type in a field.
 ></iframe>
 ```
 
-Set `example` to `explicit`, `polar`, `implicit` or `animated` (default). Set `theme` to `paper`, `terminal`, `amber` or `high-contrast`, or omit it to follow the system. The layout supports widths from 320 to 1200 px.
+Set `example` to `explicit`, `polar`, `implicit` or `animated` (default). Set `theme` to `paper`, `terminal` or `amber`, or omit it for Paper. The layout supports widths from 320 to 1200 px.
 
 Wheel and one-finger scrolling stay with the page until a click or tap activates the graph. Pinch zoom works before activation. Choose **Done** or press `Esc` to release the graph. **Open full app** carries the current state into a new tab.
 
@@ -160,6 +160,6 @@ Change the embed image path from `docs/images/wave.png` to `docs/images/wave.gif
 
 ## Licence
 
-[MIT](LICENSE) · Ramiar Chowdhury. The self-hosted [JetBrains Mono](public/fonts/OFL-JetBrainsMono.txt) and [Source Serif 4](public/fonts/OFL-SourceSerif4.txt) fonts use the SIL Open Font License.
+[MIT](LICENSE) · Ramiar Chowdhury. The self-hosted [JetBrains Mono](public/fonts/OFL-JetBrainsMono.txt) font uses the SIL Open Font License.
 
 [roses]: https://ramiar-ch.github.io/ascii-grapher/#s=eyJ2ZXJzaW9uIjoxLCJleHByZXNzaW9ucyI6W3sic291cmNlIjoiciA9IDIuOGNvcyg0dGhldGEpIiwiY29sb3IiOiJhY2NlbnQiLCJyYW5nZSI6WzAsNi4yODMxODUzMDcxNzk1ODZdfSx7InNvdXJjZSI6InIgPSAyLjFzaW4oNHRoZXRhKSIsImNvbG9yIjoiYmx1ZSIsInJhbmdlIjpbMCw2LjI4MzE4NTMwNzE3OTU4Nl19LHsic291cmNlIjoieF4yICsgeV4yID0gYV4yIiwiY29sb3IiOiJjb3BwZXIiLCJyYW5nZSI6WzAsNi4yODMxODUzMDcxNzk1ODZdfV0sInNlbGVjdGVkIjoyLCJzbGlkZXJzIjpbeyJuYW1lIjoiYSIsInZhbHVlIjoxLCJtaW4iOi0xMCwibWF4IjoxMCwic3RlcCI6MC4xLCJhbmltYXRlIjpmYWxzZSwiZGlyZWN0aW9uIjoxfV0sImNhbWVyYSI6eyJjeCI6LTEuOTc2MTYzMTIwODA2NDgyNSwiY3kiOjAsImhhbGZXaWR0aCI6Ni4yODMxODUzMDcxNzk1ODZ9LCJ0aGVtZSI6InRlcm1pbmFsIiwidGltZSI6MCwicGxheWluZyI6ZmFsc2V9

@@ -6,27 +6,56 @@ function background(canvas: Locator): Promise<number[]> {
     Array.from(element.getContext('2d')!.getImageData(0, 0, 1, 1).data.slice(0, 3)));
 }
 
-test('follows system changes until an explicit theme is chosen and restores it from the URL', async ({ page }) => {
+test('opens Paper by default, remembers a chosen theme and honours ?theme= for one visit', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('./?theme=unknown&debug');
   await openPanel(page);
   const theme = page.getByRole('combobox', { name: 'Theme' });
   const canvas = page.getByRole('application');
-  await expect(theme).toHaveValue('terminal');
-  await expect.poll(() => background(canvas)).toEqual([8, 21, 15]);
-  await page.emulateMedia({ colorScheme: 'light' });
   await expect(theme).toHaveValue('paper');
   await expect.poll(() => background(canvas)).toEqual([245, 239, 224]);
+  await expect(theme.getByRole('option')).toHaveText(['Paper', 'Terminal', 'Amber']);
+  const stored = () => page.evaluate(() => localStorage.getItem('ascii-grapher:theme'));
   await theme.selectOption('amber');
-  await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(() => background(canvas)).toEqual([27, 16, 6]);
-  expect(new URL(page.url()).searchParams.has('debug')).toBe(true);
-  await page.reload();
+  expect(new URL(page.url()).search).toBe('?theme=unknown&debug');
+  expect(await stored()).toBe('amber');
+  await page.goto('./?debug');
   await openPanel(page);
   await expect(theme).toHaveValue('amber');
   await expect.poll(() => background(canvas)).toEqual([27, 16, 6]);
-  await theme.selectOption('high-contrast');
-  await expect.poll(() => background(canvas)).toEqual([0, 0, 0]);
+  await page.goto('./?theme=terminal');
+  await openPanel(page);
+  await expect(theme).toHaveValue('terminal');
+  await expect.poll(() => background(canvas)).toEqual([8, 21, 15]);
+  expect(await stored()).toBe('amber');
+  await page.goto('./?theme=high-contrast');
+  await openPanel(page);
+  await expect(theme).toHaveValue('amber');
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('./');
+  await openPanel(page);
+  await expect(theme).toHaveValue('paper');
+  await expect.poll(() => background(canvas)).toEqual([245, 239, 224]);
+});
+
+test('falls back to Paper without error when storage is unavailable', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Blocked', 'SecurityError'); },
+    });
+  });
+  await page.goto('./');
+  await openPanel(page);
+  const theme = page.getByRole('combobox', { name: 'Theme' });
+  const canvas = page.getByRole('application');
+  await expect(theme).toHaveValue('paper');
+  await expect.poll(() => background(canvas)).toEqual([245, 239, 224]);
+  await theme.selectOption('terminal');
+  await expect.poll(() => background(canvas)).toEqual([8, 21, 15]);
+  expect(errors).toEqual([]);
 });
 
 test('recolours paused curves without changing their geometry or the other curve', async ({ page }) => {

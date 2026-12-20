@@ -34,9 +34,9 @@ smaller version for embedding in another page.
 - Use the hand-written lexer and parser and compile to closures. Never use
   math.js, `eval` or `new Function`. Keep maths independent of the DOM and
   draw into a character grid, not directly onto the canvas.
-- Self-host JetBrains Mono and Source Serif 4 as WOFF2 with their font
-  licences. Inject CSS custom properties at `/*theme:variables*/` in
-  `index.html` using Vite and the shared theme tokens.
+- Self-host JetBrains Mono as WOFF2 with its font licence. Since Phase 8 it
+  is the only typeface. Inject CSS custom properties at `/*theme:variables*/`
+  in `index.html` using Vite and the shared theme tokens.
 - Out of scope: 3D surfaces, inequalities or shaded regions, slope-based
   line characters, preset or showcase animations, and portfolio changes.
 
@@ -117,15 +117,12 @@ desktop with three animated implicit curves; adaptive coarsening is allowed.
 ## Phase 3 - Colours and themes
 
 Give each curve eight readable swatches and a custom hex input. Identify
-the selected curve by more than colour. Offer Terminal (green), Amber,
-Paper (light) and High Contrast. Default to Terminal for a dark system
-preference and Paper for light. Add a panel switcher and `?theme=<name>`.
+the selected curve by more than colour. Offer Paper (light), Terminal (green)
+and Amber, in that order. Add a panel switcher and `?theme=<name>`.
 Check all UI text for at least 4.5:1 contrast with axe.
 
-Theme URLs use `?theme=terminal`, `?theme=amber`, `?theme=paper` or
-`?theme=high-contrast`. Unknown or missing names follow system changes until
-the user picks a theme. The full app updates just the theme query parameter.
-Swatches track the theme; custom `#RGB` and `#RRGGBB` values keep their
+Theme URLs use `?theme=paper`, `?theme=terminal` or `?theme=amber`. Theme
+choice and storage follow the Phase 8 rules. Swatches track the theme; custom `#RGB` and `#RRGGBB` values keep their
 exact colour. Warn about low contrast without changing a custom choice.
 The diamond in the list marks the selected expression. Canvas labels and
 swatches have separate numeric contrast tests because axe cannot read pixels.
@@ -133,7 +130,8 @@ swatches have separate numeric contrast tests because axe cannot read pixels.
 ## Phase 4 - Saving and sharing
 
 - Version the JSON state: expressions, curve colours, slider values, ranges
-  and animation flags, s/theta ranges, camera and theme.
+  and animation flags, s/theta ranges and camera. Since Phase 8 the state
+  excludes the theme.
 - A "Copy link" button puts base64url state in `#s=<base64url>`. Opening a
   link restores the graph exactly. Preserve old link versions. On invalid
   or corrupt input, explain the problem and load the default graph.
@@ -146,9 +144,10 @@ Version 1 uses the same JSON for named saves and links. Encode link JSON as
 UTF-8, then unpadded base64url. Store expression order, source, colour token
 or hex, range, and any unfinished draft alongside its last valid source.
 Include the selected index (`-1` for axes only), active sliders including
-step and sweep direction, camera centre and half-width, theme, elapsed time
-and play state. A restored theme overrides system and query preferences;
-reduced motion starts playback paused. Keep the v1 reader for older links.
+step and sweep direction, camera centre and half-width, elapsed time and
+play state. Version 1 also stored the theme. Version 2 (Phase 8) drops it. A
+restored graph keeps the viewer's current theme, and reduced motion starts
+playback paused. Keep the v1 reader for older links.
 
 Named saves use `ascii-grapher:save:<name>` in this browser. Confirm replacing
 or deleting a save. A damaged save leaves the current graph intact. If the
@@ -175,7 +174,8 @@ shortcut an on-screen control.
 compact single-line input, three or four example chips covering explicit,
 parametric or polar, implicit, and time animation, and "Open full app ↗".
 Open the full app in a new tab with current state in the hash. Accept
-`?theme=` and `?example=`. Omit saves, theme switching and shortcut help.
+`?theme=` and `?example=`. Without `?theme=` or a `grapher:theme` message the
+embed uses Paper. Omit saves, theme switching and shortcut help.
 
 - Show "click to interact" until canvas activation. Do not intercept wheel
   scrolling before a click or one-finger page scrolling before a tap. Pinch
@@ -201,6 +201,58 @@ Add a Pages job using `upload-pages-artifact` and `deploy-pages` only after
 all checks pass. Tell the owner when to enable Pages in repository settings.
 Smoke-test `https://ramiar-ch.github.io/ascii-grapher/` and its `?embed=1`
 URL after deployment.
+
+## Phase 8 - Themes, storage and type
+
+- Remove High Contrast with no notice. `?theme=high-contrast`, old links,
+  saves and `grapher:theme` messages treat it as an unknown name.
+- The full app uses `?theme=` for that visit, then the remembered choice,
+  then Paper. It ignores the system colour scheme. Picking a theme with the
+  switcher or `T` stores it as `ascii-grapher:theme` and leaves the URL
+  unchanged. Storage failures fall back to Paper without error.
+- Version 2 links and named saves leave out the theme. The v1 reader accepts
+  any former theme name, including `high-contrast`, and ignores it. Loading a
+  link or save keeps the viewer's theme.
+- The embed and other non-full-app hosts use `?theme=`, then
+  `grapher:theme`, then Paper. They never read or write the stored theme.
+- Drop Source Serif 4 and its licence. All UI text uses JetBrains Mono.
+
+## Phase 9 - Full-height sidebar
+
+Above 640px with a fine pointer, replace the floating panel with a
+full-height left sidebar that overlays the full-width canvas. Draw its right
+edge as a `║` column. That edge is the resize handle: `col-resize`, accent on
+hover or drag, a keyboard-operable `separator`, 280–560px wide, default
+376px, stored as `ascii-grapher:sidebar-width`. Collapsing it instantly leaves
+a thin `║` rail with a `▸` expand button and `ASCII GRAPHER` written
+vertically. Pin Saved graphs and Copy link in a footer, remember its open
+state as `ascii-grapher:saves-open`, and scroll the rest with a thin themed
+scrollbar. The sidebar background matches the canvas. Smaller or coarse
+screens keep the bottom sheet.
+
+## Phase 10 - Control styling
+
+- Title: a three-line `╔═╗ ║ ASCII GRAPHER ║ ╚═╝` box in the accent colour,
+  on desktop and the mobile sheet. Desktop sidebar text is 13px. Mobile
+  keeps 16px inputs, 44px tap targets and its bar handle.
+- Buttons read `[ label ]` with brackets in the text colour. Hover turns them
+  accent and keyboard focus fills them inversely. Play/pause reads
+  `[ Pause ]` / `[ Play  ]` at a fixed width. Keep `[ Reset view ]` and `[ ? ]`.
+- Draw slider tracks as `[=====█-----]` with an accent fill over the real
+  range input. Draw Animate checkboxes as `[x]`/`[ ]` over real checkboxes.
+  Separate sections with `─` dividers.
+- The theme switcher is an accessible `[ Paper ▾ ]` menu button. Shortcut
+  help is a boxed `╔══ Keyboard shortcuts ══╗` window with dotted leaders. The
+  reduced-motion Play overlay uses a boxed frame. Copy link shows
+  `[ Copied ✓ ]` for two seconds and announces it. Hide an empty saves list.
+- Keep circular swatches, 1px input boxes, `◆`, `×`, `▸`/`▾`, error styling,
+  canvas axes, `·` grid dots and the equation label.
+
+## Phase 11 - Embed styling
+
+Restyle the embed to match: monospace text, `[ ▶ ]`, bracketed example chips
+with `[x]` on the selected example, `[ Open full app ↗ ]` at the top right and a
+boxed "click to interact" hint.
 
 ## Definition of done
 

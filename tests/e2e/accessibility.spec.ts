@@ -9,7 +9,7 @@ test('axe checks the compact embed controls', async ({ page }) => {
   expect(violations).toEqual([]);
 });
 
-for (const theme of ['paper', 'terminal', 'amber', 'high-contrast']) {
+for (const theme of ['paper', 'terminal', 'amber']) {
   test(`axe checks the panel, sliders, range controls and inline errors: ${theme}`, async ({ page }) => {
     await loadGraph(page);
     await page.getByRole('button', { name: 'Pause' }).click();

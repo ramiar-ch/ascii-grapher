@@ -1,4 +1,4 @@
-import { parseHex, swatches, themes, type CurveColor, type ThemeName } from '../../core/theme';
+import { parseHex, swatches, type CurveColor } from '../../core/theme';
 import { MAX_HALF_WIDTH, MIN_HALF_WIDTH, type Camera } from '../../math/view';
 import type { GrapherScene } from './index';
 import { GrapherState } from './state';
@@ -16,7 +16,7 @@ export interface RestoredGraph extends Playback {
 export function serializeGraph(scene: GrapherScene, { time, playing }: Playback): string {
   const { state, camera } = scene;
   return JSON.stringify({
-    version: 1,
+    version: 2,
     expressions: state.expressions.map(({ source, curve, error, color, range }) => ({
       source: curve?.source ?? '',
       // Keep the editable text as well as the last valid curve during a failed edit.
@@ -28,7 +28,6 @@ export function serializeGraph(scene: GrapherScene, { time, playing }: Playback)
     sliders: state.sliders.map(({ name, value, min, max, step, animate, direction }) =>
       ({ name, value, min, max, step, animate, direction })),
     camera,
-    theme: state.theme,
     time,
     playing,
   });
@@ -51,9 +50,8 @@ function isColor(value: unknown): value is CurveColor {
     (swatches.some((color) => color === value) || parseHex(value) === value.toUpperCase());
 }
 
-function isTheme(value: unknown): value is ThemeName {
-  return typeof value === 'string' && Object.hasOwn(themes, value);
-}
+// Version 1 links carried the theme. Any former name is accepted and ignored.
+const legacyThemes = ['paper', 'terminal', 'amber', 'high-contrast'];
 
 function isSource(value: unknown): value is string {
   // The expression editor is a single-line input; it would silently strip newlines.
@@ -62,9 +60,10 @@ function isSource(value: unknown): value is string {
 
 // Recompile into an independent model. A bad field must never leave half a
 // graph (or sliders from the previous graph) in the running scene.
-function readV1(data: Record<string, unknown>): RestoredGraph {
+function readGraph(data: Record<string, unknown>, hasTheme: boolean): RestoredGraph {
   const { expressions, sliders, selected, camera, theme, time, playing } = data;
-  check(isTheme(theme) && finite(time) && time >= 0 && typeof playing === 'boolean');
+  check(finite(time) && time >= 0 && typeof playing === 'boolean');
+  if (hasTheme) check(typeof theme === 'string' && legacyThemes.includes(theme));
   check(record(camera));
   const { cx, cy, halfWidth } = camera;
   check(finite(cx) && finite(cy) && finite(halfWidth));
@@ -75,7 +74,6 @@ function readV1(data: Record<string, unknown>): RestoredGraph {
   check(expressions.length === 0 ? selected === -1 : selected >= 0 && selected < expressions.length);
 
   const state = new GrapherState();
-  state.theme = theme;
   for (const item of expressions) {
     check(record(item));
     const { source, draft, color, range } = item;
@@ -107,7 +105,8 @@ export function deserializeGraph(json: string): RestoredGraph {
   const data: unknown = JSON.parse(json);
   check(record(data));
   switch (data.version) {
-    case 1: return readV1(data);
+    case 1: return readGraph(data, true);
+    case 2: return readGraph(data, false);
     default: throw new Error('Unsupported graph version');
   }
 }

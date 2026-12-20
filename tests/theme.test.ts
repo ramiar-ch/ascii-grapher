@@ -18,10 +18,16 @@ describe('theme', () => {
     }
   });
 
+  it('offers exactly Paper, Terminal and Amber', () => {
+    expect(Object.keys(themes)).toEqual(['paper', 'terminal', 'amber']);
+  });
+
   it('recognises only supported names and opaque hex colours', () => {
-    expect(parseTheme('High-Contrast')).toBe('high-contrast');
-    expect(parseTheme('High Contrast')).toBe('high-contrast');
-    for (const name of ['__proto__', 'constructor', 'unknown', '', null]) expect(parseTheme(name)).toBeUndefined();
+    expect(parseTheme(' Terminal ')).toBe('terminal');
+    expect(parseTheme('AMBER')).toBe('amber');
+    for (const name of ['high-contrast', 'High-Contrast', 'High Contrast', '__proto__', 'constructor', 'unknown', '', null]) {
+      expect(parseTheme(name)).toBeUndefined();
+    }
     expect(parseHex('#5ab')).toBe('#55AABB');
     expect(parseHex(' af102e ')).toBe('#AF102E');
     for (const bad of ['#1234', '#aabbccdd', 'rgb(0,0,0)', '##abc', '#0GE', '']) {
