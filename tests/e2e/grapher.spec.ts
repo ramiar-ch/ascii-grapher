@@ -85,6 +85,8 @@ test('pans and zooms the focused graph and resets the original grid', async ({ p
   await expect.poll(() => grid(canvas)).toBe(home);
   await canvas.press('=');
   await expect.poll(() => grid(canvas)).not.toBe(home);
+  // The collapsed rail hides the head buttons; the collapsed sheet keeps them.
+  if (!isMobile) await toggle.click();
   await page.getByRole('button', { name: 'Reset view' }).click();
   await expect.poll(() => grid(canvas)).toBe(home);
 });

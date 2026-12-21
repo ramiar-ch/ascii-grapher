@@ -65,7 +65,8 @@ test('named graphs survive reload, rename, restore and confirmed deletion withou
   const before = await grid(canvas);
   await page.reload();
   await openPanel(page);
-  await button(page, 'Saved graphs').click();
+  // The disclosure restores its open state.
+  await expect(button(page, 'Saved graphs')).toHaveAttribute('aria-expanded', 'true');
   await button(page, 'Rename Wave').click();
   await field(page, 'Graph name').fill('Wave 2');
   await button(page, 'Rename').click();
@@ -79,14 +80,17 @@ test('named graphs survive reload, rename, restore and confirmed deletion withou
   await expect(slider).toHaveValue('2');
   await expect.poll(() => grid(canvas)).not.toBe(before);
   const keys = await page.evaluate(() => Object.keys(localStorage));
-  expect(keys.filter((key) => key.startsWith('ascii-grapher:'))).toHaveLength(1);
+  expect(keys.filter((key) => key.startsWith('ascii-grapher:save:'))).toHaveLength(1);
   page.once('dialog', (dialog) => dialog.dismiss());
   await button(page, 'Delete Wave 2').click();
   await expect(button(page, 'Load Wave 2')).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await button(page, 'Delete Wave 2').click();
   await expect(button(page, 'Load Wave 2')).toHaveCount(0);
-  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ 'portfolio:keep': 'unrelated' });
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({
+    'portfolio:keep': 'unrelated',
+    'ascii-grapher:saves-open': 'true',
+  });
 });
 
 test('invalid links reset to a usable default and damaged saves leave edits intact', async ({ page }) => {
