@@ -13,7 +13,11 @@ function button(text: string, label = text): HTMLButtonElement {
   return el('button', 'panel-button', { type: 'button', 'aria-label': label }, [text]);
 }
 
-export function createSharingControls(prefix: string, actions: SharingActions) {
+export function createSharingControls(
+  prefix: string,
+  actions: SharingActions,
+  settings: { persist: boolean } = { persist: false },
+) {
   const toggle = button('Saved graphs');
   const copy = button('Copy link');
   const message = el('div', 'share-message', { 'aria-live': 'polite' });
@@ -144,12 +148,32 @@ export function createSharingControls(prefix: string, actions: SharingActions) {
       notify(previous === undefined ? `Saved "${title}".` : `Renamed to "${title}".`);
     });
   });
+  // Accessing window.localStorage itself can throw in restricted contexts.
+  const setOpen = (open: boolean): void => {
+    library.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (!settings.persist) return;
+    try {
+      window.localStorage.setItem('ascii-grapher:saves-open', String(open));
+    } catch {
+      // Storage may be unavailable; the disclosure still works for this visit.
+    }
+  };
   toggle.addEventListener('click', () => {
-    library.hidden = !library.hidden;
-    toggle.setAttribute('aria-expanded', String(!library.hidden));
+    setOpen(library.hidden === true);
     editName();
     if (!library.hidden) withSaves(renderList);
   });
+  if (settings.persist) {
+    try {
+      if (window.localStorage.getItem('ascii-grapher:saves-open') === 'true') {
+        setOpen(true);
+        withSaves(renderList);
+      }
+    } catch {
+      // Storage may be unavailable; the disclosure starts closed.
+    }
+  }
 
   return {
     element,

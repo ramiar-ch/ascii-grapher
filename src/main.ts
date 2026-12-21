@@ -229,7 +229,7 @@ function boot(host: HTMLElement): void {
       resize();
       draw();
     },
-  });
+  }, { persist: fullApp });
   attachKeyboard(host, scene, () => layout, panel.run);
   const overlay = mountPlayOverlay(host, () => setPlaying(true));
   const reducedMotion = watchReducedMotion((reduced) => setPlaying(!reduced));

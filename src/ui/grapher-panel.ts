@@ -73,6 +73,8 @@ export interface GrapherPanel {
   dispose(): void;
 }
 
+const SIDEBAR_WIDTH = { min: 280, max: 560, default: 376 } as const;
+
 export function mountGrapherPanel(
   host: HTMLElement,
   scene: GrapherScene,
@@ -80,6 +82,7 @@ export function mountGrapherPanel(
   chooseTheme: (name: ThemeName) => void = (name) => { scene.state.theme = name; },
   sharing?: SharingActions,
   view?: { move(action: Action): void; resize(): void },
+  settings: { persist: boolean } = { persist: false },
 ): GrapherPanel {
   let { state } = scene;
   const prefix = `grapher-${nextPanelId++}`;
@@ -130,11 +133,90 @@ export function mountGrapherPanel(
   const colors = el('div', 'curve-colours', { role: 'group' }, [...buttons, hex, note]);
   const sliders = el('div', 'sliders');
   const body = el('div', 'panel-body', { id: `${prefix}-body` }, [list, colors, actions, camera, sliders]);
-  const controls = sharing && createSharingControls(prefix, sharing);
-  if (controls) body.prepend(controls.element);
+  const controls = sharing && createSharingControls(prefix, sharing, settings);
+  const foot = el('div', 'panel-foot', {}, controls ? [controls.element] : []);
+  const edge = el('span', 'panel-edge', { 'aria-hidden': 'true' });
+  edge.textContent = '║\n'.repeat(240);
+  const handle = el('div', 'panel-resize', {
+    role: 'separator',
+    'aria-orientation': 'vertical',
+    'aria-label': 'Resize sidebar',
+    'aria-valuemin': String(SIDEBAR_WIDTH.min),
+    'aria-valuemax': String(SIDEBAR_WIDTH.max),
+    'aria-valuenow': String(SIDEBAR_WIDTH.default),
+    'aria-controls': `${prefix}-panel`,
+    tabindex: '0',
+  });
   const head = el('div', 'panel-head', {}, [el('h1', '', {}, [toggle]), playback, reset, help]);
-  const panel = el('aside', 'panel', { 'aria-label': scene.title }, [head, stale, body, dialog]);
+  const panel = el('aside', 'panel', { id: `${prefix}-panel`, 'aria-label': scene.title }, [
+    head, stale, body, foot, edge, handle, dialog,
+  ]);
   const sheet = attachSheet(host, panel, head, toggle, body, view?.resize);
+
+  // Accessing window.localStorage itself can throw in restricted contexts.
+  const store = {
+    get(key: string): string | null {
+      try {
+        return window.localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    set(key: string, value: string): void {
+      try {
+        window.localStorage.setItem(key, value);
+      } catch {
+        // Storage may be unavailable; the setting still applies until reload.
+      }
+    },
+  };
+  let width: number = SIDEBAR_WIDTH.default;
+  const setWidth = (next: number): void => {
+    width = Math.round(Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, next)));
+    panel.style.setProperty('--sidebar-width', `${width}px`);
+    handle.setAttribute('aria-valuenow', String(width));
+  };
+  const persistWidth = (): void => {
+    if (settings.persist) store.set('ascii-grapher:sidebar-width', String(width));
+  };
+  const storedWidth = settings.persist ? parseInt(store.get('ascii-grapher:sidebar-width') ?? '', 10) : NaN;
+  setWidth(Number.isFinite(storedWidth) ? storedWidth : SIDEBAR_WIDTH.default);
+
+  let dragging: number | undefined;
+  let dragStart = 0;
+  handle.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0 || panel.classList.contains('sheet') || body.hidden) return;
+    dragging = event.pointerId;
+    dragStart = width;
+    handle.setPointerCapture?.(event.pointerId);
+    panel.classList.add('resizing');
+  });
+  handle.addEventListener('pointermove', (event) => {
+    if (dragging !== event.pointerId) return;
+    setWidth(event.clientX - panel.getBoundingClientRect().left);
+  });
+  const release = (event: PointerEvent): void => {
+    if (dragging !== event.pointerId) return;
+    dragging = undefined;
+    panel.classList.remove('resizing');
+    if (width !== dragStart) persistWidth();
+  };
+  handle.addEventListener('pointerup', release);
+  handle.addEventListener('pointercancel', release);
+  handle.addEventListener('keydown', (event) => {
+    const step = event.shiftKey ? 64 : 16;
+    let next: number | undefined;
+    if (event.key === 'ArrowLeft') next = width - step;
+    else if (event.key === 'ArrowRight') next = width + step;
+    else if (event.key === 'Home') next = SIDEBAR_WIDTH.min;
+    else if (event.key === 'End') next = SIDEBAR_WIDTH.max;
+    if (next === undefined) return;
+    // Keep the graph's arrow-key panning (attachKeyboard) out of this.
+    event.preventDefault();
+    event.stopPropagation();
+    setWidth(next);
+    persistWidth();
+  });
   playback.addEventListener('click', togglePlay);
   reset.addEventListener('click', () => scene.resetView());
   help.addEventListener('click', () => dialog.showModal());
@@ -401,7 +483,6 @@ export function mountGrapherPanel(
         case 'save':
         case 'link':
           sheet.open();
-          body.scrollTop = 0;
           if (action === 'save') controls?.save();
           else controls?.copy();
           break;
@@ -409,7 +490,6 @@ export function mountGrapherPanel(
     },
     showLinkError() {
       sheet.open();
-      body.scrollTop = 0;
       controls?.notify('This graph link is invalid or unsupported. Showing the default graph.');
     },
     setPlaying(playing) {

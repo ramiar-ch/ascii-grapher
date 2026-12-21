@@ -19,7 +19,23 @@ function edit(input: HTMLInputElement, value: string, event = 'change'): void {
   input.dispatchEvent(new Event(event, { bubbles: true }));
 }
 
-afterEach(() => document.body.replaceChildren());
+function mountSidebar(persist: boolean) {
+  const host = document.createElement('main');
+  host.className = 'grapher';
+  document.body.append(host);
+  const scene = createGrapherScene({ expressions: [{ source: 'y = a*x' }] });
+  scene.init();
+  const sharing = { capture: () => '{}', load: () => {}, link: () => 'link' };
+  const panel = mountGrapherPanel(host, scene, () => {}, undefined, sharing, undefined, { persist });
+  const handle = host.querySelector<HTMLElement>('.panel-resize')!;
+  const aside = host.querySelector<HTMLElement>('.panel')!;
+  return { host, scene, panel, handle, aside };
+}
+
+afterEach(() => {
+  document.body.replaceChildren();
+  window.localStorage.clear();
+});
 
 describe('grapher panel', () => {
   it.each([
@@ -150,6 +166,131 @@ describe('grapher panel', () => {
     host.querySelector<HTMLButtonElement>('[aria-label="Remove expression 1"]')!.click();
     expect(input('Expression 1')).toBe(second);
     expect(host.querySelector('label[for]')!.textContent).toBe('b');
+  });
+
+  it('wires a keyboard and pointer operable separator to the sidebar width', () => {
+    const { host, handle, aside } = mountSidebar(false);
+    expect(handle.getAttribute('role')).toBe('separator');
+    expect(handle.getAttribute('aria-orientation')).toBe('vertical');
+    expect(handle.getAttribute('aria-label')).toBe('Resize sidebar');
+    expect(handle.getAttribute('aria-valuemin')).toBe('280');
+    expect(handle.getAttribute('aria-valuemax')).toBe('560');
+    expect(handle.getAttribute('tabindex')).toBe('0');
+    expect(document.getElementById(handle.getAttribute('aria-controls')!)).toBe(aside);
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('376px');
+    expect(handle.getAttribute('aria-valuenow')).toBe('376');
+
+    const key = (name: string, shiftKey = false) => {
+      const event = new KeyboardEvent('keydown', { key: name, shiftKey, bubbles: true, cancelable: true });
+      const bubbles = vi.fn();
+      host.addEventListener('keydown', bubbles, { once: true });
+      handle.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(bubbles).not.toHaveBeenCalled();
+    };
+    key('ArrowRight');
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('392px');
+    expect(handle.getAttribute('aria-valuenow')).toBe('392');
+    key('ArrowRight', true);
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('456px');
+    key('ArrowLeft');
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('440px');
+    key('End');
+    key('ArrowRight');
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('560px');
+    key('Home');
+    key('ArrowLeft');
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('280px');
+    expect(handle.getAttribute('aria-valuenow')).toBe('280');
+    const ignored = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+    handle.dispatchEvent(ignored);
+    expect(ignored.defaultPrevented).toBe(false);
+
+    const point = (type: string, clientX: number) => Object.assign(
+      new Event(type, { bubbles: true }),
+      { isPrimary: true, button: 0, pointerId: 1, clientX },
+    );
+    handle.dispatchEvent(point('pointerdown', 376));
+    expect(aside.classList.contains('resizing')).toBe(true);
+    handle.dispatchEvent(point('pointermove', 900));
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('560px');
+    handle.dispatchEvent(point('pointermove', 100));
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('280px');
+    handle.dispatchEvent(point('pointermove', 400));
+    handle.dispatchEvent(point('pointerup', 400));
+    expect(aside.classList.contains('resizing')).toBe(false);
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('400px');
+    handle.dispatchEvent(point('pointermove', 500));
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('400px');
+    expect(window.localStorage.getItem('ascii-grapher:sidebar-width')).toBeNull();
+  });
+
+  it('persists the sidebar width and saves-open state for the full app only', () => {
+    window.localStorage.setItem('ascii-grapher:sidebar-width', 'abc');
+    let { host, aside, handle } = mountSidebar(true);
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('376px');
+    expect(window.localStorage.getItem('ascii-grapher:sidebar-width')).toBe('abc');
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(window.localStorage.getItem('ascii-grapher:sidebar-width')).toBe('392');
+    host.remove();
+    window.localStorage.setItem('ascii-grapher:sidebar-width', '9999');
+    ({ host, aside, handle } = mountSidebar(true));
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('560px');
+    expect(window.localStorage.getItem('ascii-grapher:sidebar-width')).toBe('9999');
+    const point = (type: string, clientX: number) => Object.assign(
+      new Event(type, { bubbles: true }),
+      { isPrimary: true, button: 0, pointerId: 1, clientX },
+    );
+    handle.dispatchEvent(point('pointerdown', 560));
+    handle.dispatchEvent(point('pointermove', 400));
+    expect(aside.style.getPropertyValue('--sidebar-width')).toBe('400px');
+    expect(window.localStorage.getItem('ascii-grapher:sidebar-width')).toBe('9999');
+    handle.dispatchEvent(point('pointerup', 400));
+    expect(window.localStorage.getItem('ascii-grapher:sidebar-width')).toBe('400');
+    host.remove();
+
+    ({ host } = mountSidebar(true));
+    const saved = host.querySelector<HTMLButtonElement>('button[aria-controls$="-saves"]')!;
+    saved.click();
+    expect(window.localStorage.getItem('ascii-grapher:saves-open')).toBe('true');
+    saved.click();
+    expect(window.localStorage.getItem('ascii-grapher:saves-open')).toBe('false');
+    host.remove();
+
+    window.localStorage.setItem('ascii-grapher:saves-open', 'true');
+    ({ host } = mountSidebar(true));
+    expect(host.querySelector<HTMLElement>('.save-library')!.hidden).toBe(false);
+    host.remove();
+
+    window.localStorage.clear();
+    ({ host } = mountSidebar(false));
+    host.querySelector<HTMLButtonElement>('button[aria-controls$="-saves"]')!.click();
+    expect(window.localStorage.getItem('ascii-grapher:saves-open')).toBeNull();
+    expect(window.localStorage.getItem('ascii-grapher:sidebar-width')).toBeNull();
+  });
+
+  it('mounts without error when storage access throws', () => {
+    const storage = Object.getOwnPropertyDescriptor(window, 'localStorage')!;
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() { throw new DOMException('Blocked', 'SecurityError'); },
+    });
+    try {
+      const { aside } = mountSidebar(true);
+      expect(aside.style.getPropertyValue('--sidebar-width')).toBe('376px');
+    } finally {
+      Object.defineProperty(window, 'localStorage', storage);
+    }
+  });
+
+  it('pins the sharing controls in a footer after the scrollable body', () => {
+    const { host } = mountSidebar(false);
+    const body = host.querySelector('.panel-body')!;
+    const foot = host.querySelector('.panel-foot')!;
+    expect(foot.querySelector('.sharing')).not.toBeNull();
+    expect(body.querySelector('.sharing')).toBeNull();
+    expect(body.compareDocumentPosition(foot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(foot.querySelector('button[aria-controls$="-saves"]')!.textContent).toBe('Saved graphs');
   });
 
   it('connects playback, reset and slider changes to the scene', () => {
