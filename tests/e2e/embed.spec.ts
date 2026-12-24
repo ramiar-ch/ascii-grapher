@@ -192,6 +192,47 @@ test('wheel gestures belong to the page until activation and after release', asy
   expect(await wheel()).toBe(true);
 });
 
+test('controls read in the bracket vocabulary and never overflow', async ({ page, baseURL }) => {
+  const frame = await host(page, baseURL!, '?example=animated');
+  const marker = (name: string | RegExp) => frame.getByRole('button', { name })
+    .evaluate((node) => getComputedStyle(node, '::before').content);
+  for (const name of ['Cosine', 'Rose', 'Circle']) {
+    expect(await marker(name)).toMatch(/^"\[ \] "/);
+  }
+  expect(await marker('Wave')).toMatch(/^"\[x\] "/);
+  await frame.getByRole('button', { name: 'Circle' }).click();
+  expect(await marker('Circle')).toMatch(/^"\[x\] "/);
+  expect(await marker('Wave')).toMatch(/^"\[ \] "/);
+
+  // The glyph lives in decorative content: the accessible name stays aria-label only.
+  await frame.getByRole('button', { name: 'Pause animation' }).click();
+  await expect(frame.getByRole('button', { name: 'Play animation' })).toBeVisible();
+  await frame.getByRole('button', { name: 'Play animation' }).click();
+  await expect(frame.getByRole('button', { name: 'Pause animation' })).toBeVisible();
+
+  const hint = frame.locator('#embed-hint');
+  await expect(hint).toBeVisible();
+  expect(await hint.evaluate((node) => getComputedStyle(node).borderTopStyle)).toBe('double');
+
+  const iframe = page.locator('iframe');
+  const gap = () => ({
+    play: frame.getByRole('button', { name: /animation/ }).evaluate((n) => n.getBoundingClientRect()),
+    input: frame.getByRole('textbox').evaluate((n) => n.getBoundingClientRect()),
+  });
+  for (const width of [320, 1200]) {
+    await iframe.evaluate((node, w) => { node.style.width = `${w}px`; }, width);
+    await expect.poll(() => frame.getByRole('main').evaluate((node) => node.scrollWidth - node.clientWidth))
+      .toBe(0);
+    // The dock column must grow with the glyph: the play button never overlaps the input.
+    let { play, input } = await gap();
+    expect((await play).right).toBeLessThanOrEqual((await input).left + 0.5);
+    await frame.getByRole('button', { name: 'Pause animation' }).click();
+    ({ play, input } = await gap());
+    expect((await play).right).toBeLessThanOrEqual((await input).left + 0.5);
+    await frame.getByRole('button', { name: 'Play animation' }).click();
+  }
+});
+
 test('the compact graph fits host widths from 320px to 1200px', async ({ page, baseURL }) => {
   const frame = await host(page, baseURL!, '?example=explicit');
   await expect(frame.getByRole('textbox')).toHaveValue('y = cos(x)');
