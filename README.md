@@ -6,7 +6,7 @@ Plot and animate equations in text characters with a browser-based TypeScript en
 
 [![CI](https://github.com/ramiar-ch/ascii-grapher/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ramiar-ch/ascii-grapher/actions/workflows/ci.yml)
 
-[![Two interlocking polar roses in green and blue, with an orange circle and its radius slider in the Terminal theme](docs/images/roses.png)][roses]
+[![Two interlocking polar roses in red and blue around a small copper circle, with the expression sidebar and its radius slider in the Paper theme](docs/images/roses.png)][roses]
 
 **[Open this graph][roses]** and drag `a` from `1` to `2.8`. The circle grows until it touches the tips of the outer petals. The link contains the equations, colours, slider and camera, so you can edit the graph without an account or a backend.
 
@@ -64,8 +64,7 @@ In the full app, press `?` for help. Shortcuts pause while you type in a field.
 
 ## Embed a graph
 
-[![Embedded red sine wave in the Paper theme with a single equation field and four examples](docs/images/wave.png)](https://ramiar-ch.github.io/ascii-grapher/?embed=1&theme=paper&example=animated)
-<!-- GIF placeholder: replace docs/images/wave.png above with docs/images/wave.gif after recording. -->
+[![Embedded red sine wave in the Paper theme with a play button, a single equation field and four example chips](docs/images/wave.png)](https://ramiar-ch.github.io/ascii-grapher/?embed=1&theme=paper&example=animated)
 
 ```html
 <iframe
@@ -162,4 +161,4 @@ Change the embed image path from `docs/images/wave.png` to `docs/images/wave.gif
 
 [MIT](LICENSE) · Ramiar Chowdhury. The self-hosted [JetBrains Mono](public/fonts/OFL-JetBrainsMono.txt) font uses the SIL Open Font License.
 
-[roses]: https://ramiar-ch.github.io/ascii-grapher/#s=eyJ2ZXJzaW9uIjoxLCJleHByZXNzaW9ucyI6W3sic291cmNlIjoiciA9IDIuOGNvcyg0dGhldGEpIiwiY29sb3IiOiJhY2NlbnQiLCJyYW5nZSI6WzAsNi4yODMxODUzMDcxNzk1ODZdfSx7InNvdXJjZSI6InIgPSAyLjFzaW4oNHRoZXRhKSIsImNvbG9yIjoiYmx1ZSIsInJhbmdlIjpbMCw2LjI4MzE4NTMwNzE3OTU4Nl19LHsic291cmNlIjoieF4yICsgeV4yID0gYV4yIiwiY29sb3IiOiJjb3BwZXIiLCJyYW5nZSI6WzAsNi4yODMxODUzMDcxNzk1ODZdfV0sInNlbGVjdGVkIjoyLCJzbGlkZXJzIjpbeyJuYW1lIjoiYSIsInZhbHVlIjoxLCJtaW4iOi0xMCwibWF4IjoxMCwic3RlcCI6MC4xLCJhbmltYXRlIjpmYWxzZSwiZGlyZWN0aW9uIjoxfV0sImNhbWVyYSI6eyJjeCI6LTEuOTc2MTYzMTIwODA2NDgyNSwiY3kiOjAsImhhbGZXaWR0aCI6Ni4yODMxODUzMDcxNzk1ODZ9LCJ0aGVtZSI6InRlcm1pbmFsIiwidGltZSI6MCwicGxheWluZyI6ZmFsc2V9
+[roses]: https://ramiar-ch.github.io/ascii-grapher/#s=eyJ2ZXJzaW9uIjoyLCJleHByZXNzaW9ucyI6W3sic291cmNlIjoiciA9IDIuOGNvcyg0dGhldGEpIiwiY29sb3IiOiJhY2NlbnQiLCJyYW5nZSI6WzAsNi4yODMxODUzMDcxNzk1ODZdfSx7InNvdXJjZSI6InIgPSAyLjFzaW4oNHRoZXRhKSIsImNvbG9yIjoiYmx1ZSIsInJhbmdlIjpbMCw2LjI4MzE4NTMwNzE3OTU4Nl19LHsic291cmNlIjoieF4yICsgeV4yID0gYV4yIiwiY29sb3IiOiJjb3BwZXIiLCJyYW5nZSI6WzAsNi4yODMxODUzMDcxNzk1ODZdfV0sInNlbGVjdGVkIjoyLCJzbGlkZXJzIjpbeyJuYW1lIjoiYSIsInZhbHVlIjoxLCJtaW4iOi0xMCwibWF4IjoxMCwic3RlcCI6MC4xLCJhbmltYXRlIjpmYWxzZSwiZGlyZWN0aW9uIjoxfV0sImNhbWVyYSI6eyJjeCI6LTEuOTA1MjIzOTMxODU0NDU1LCJjeSI6MCwiaGFsZldpZHRoIjo2LjI4MzE4NTMwNzE3OTU4Nn0sInRpbWUiOjAsInBsYXlpbmciOmZhbHNlfQ
