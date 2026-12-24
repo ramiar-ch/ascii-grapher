@@ -41,7 +41,9 @@ export function mountEmbed(
     href: import.meta.env.BASE_URL, target: '_blank', rel: 'noopener noreferrer',
   }, ['Open full app ↗']);
   const toolbar = el('div', 'embed-tools', {}, [hint, release, open]);
-  const playback = el('button', 'embed-play', { type: 'button' });
+  const playback = el('button', 'embed-play', { type: 'button' }, [
+    el('span', 'play-glyph', { 'aria-hidden': 'true' }),
+  ]);
   const input = el('input', 'embed-input expression-input', {
     type: 'text', 'aria-label': 'Expression', 'aria-describedby': 'embed-error',
     autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', autocorrect: 'off',
@@ -49,7 +51,7 @@ export function mountEmbed(
   const { editor, showError } = createEditor(input);
   const error = el('div', 'embed-error', { id: 'embed-error', role: 'status' });
   const buttons = examples.map(({ label, source }) => {
-    const button = el('button', '', { type: 'button', title: source }, [label]);
+    const button = el('button', 'embed-example', { type: 'button', title: source }, [label]);
     button.setAttribute('aria-pressed', String(source === expression.source));
     button.addEventListener('click', () => {
       input.value = source;

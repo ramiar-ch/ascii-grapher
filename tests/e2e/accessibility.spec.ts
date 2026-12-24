@@ -2,12 +2,16 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { loadGraph, pickTheme } from './helpers';
 
-test('axe checks the compact embed controls', async ({ page }) => {
-  await page.goto('./?embed=1&theme=terminal');
-  await expect(page.getByRole('link', { name: 'Open full app' })).toBeVisible();
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations).toEqual([]);
-});
+for (const theme of ['paper', 'terminal', 'amber']) {
+  test(`axe checks the compact embed controls: ${theme}`, async ({ page }) => {
+    await page.goto(`./?embed=1&theme=${theme}`);
+    await expect(page.getByRole('link', { name: 'Open full app' })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByRole('application').click();
+    await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });
+}
 
 for (const theme of ['paper', 'terminal', 'amber']) {
   test(`axe checks the panel, sliders, range controls and inline errors: ${theme}`, async ({ page }) => {
