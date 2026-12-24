@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { loadGraph } from './helpers';
+import { loadGraph, pickTheme } from './helpers';
 
 test('axe checks the compact embed controls', async ({ page }) => {
   await page.goto('./?embed=1&theme=terminal');
@@ -13,7 +13,7 @@ for (const theme of ['paper', 'terminal', 'amber']) {
   test(`axe checks the panel, sliders, range controls and inline errors: ${theme}`, async ({ page }) => {
     await loadGraph(page);
     await page.getByRole('button', { name: 'Pause' }).click();
-    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme);
+    await pickTheme(page, theme[0]!.toUpperCase() + theme.slice(1) as 'Paper' | 'Terminal' | 'Amber');
     await expect(page.getByRole('main')).toHaveAttribute('data-theme', theme);
     await page.getByRole('button', { name: 'Add expression' }).click();
     await page.getByRole('textbox', { name: 'Expression 2' }).fill('r = 2');
@@ -25,5 +25,20 @@ for (const theme of ['paper', 'terminal', 'amber']) {
     await expect(page.getByRole('button', { name: 'Load Draft' })).toBeVisible();
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations).toEqual([]);
+    await page.getByRole('button', { name: /^Theme:/ }).click();
+    await expect(page.getByRole('menu', { name: 'Theme' })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+    await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.keyboard.press('Escape');
   });
 }
+
+test('axe checks the half-open sheet controls', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Mobile sheet only');
+  await loadGraph(page);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});

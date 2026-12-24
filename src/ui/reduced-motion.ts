@@ -9,7 +9,7 @@ export function mountPlayOverlay(host: HTMLElement, onPlay: () => void): PlayOve
   const play = document.createElement('button');
   play.type = 'button';
   play.className = 'play-overlay';
-  play.textContent = 'play';
+  play.textContent = 'Play';
   play.setAttribute('aria-label', 'Play animation');
   play.hidden = true;
   play.addEventListener('click', onPlay);

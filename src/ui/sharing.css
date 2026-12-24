@@ -1,8 +1,5 @@
 .sharing {
-  font-size: 0.875rem;
-  border-top: 1px solid var(--grid);
-  padding-top: 0.5rem;
-  margin-top: 0.5rem;
+  font-size: 0.8125rem;
 }
 
 .share-bar,
@@ -25,10 +22,25 @@
 
 .share-bar button[aria-expanded]::before {
   content: '\25B8  ' / '';
+  color: var(--fg);
 }
 
 .share-bar button[aria-expanded='true']::before {
   content: '\25BE  ' / '';
+}
+
+.share-bar button[aria-expanded]::after {
+  content: none;
+}
+
+.share-bar button[aria-expanded]:focus-visible {
+  color: var(--bg);
+  background: var(--fg);
+  outline: none;
+}
+
+.share-bar button[aria-expanded]:focus-visible::before {
+  color: var(--bg);
 }
 
 .share-message:not(:empty),

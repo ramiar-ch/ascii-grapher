@@ -6,6 +6,16 @@ export async function openPanel(root: Page | Locator): Promise<void> {
   await expect(root.getByRole('textbox', { name: 'Expression 1', exact: true })).toBeVisible();
 }
 
+export function themeButton(root: Page | Locator): Locator {
+  return root.getByRole('button', { name: /^Theme:/ });
+}
+
+export async function pickTheme(root: Page | Locator, name: 'Paper' | 'Terminal' | 'Amber'): Promise<void> {
+  await themeButton(root).click();
+  await root.getByRole('menuitemradio', { name, exact: true }).click();
+  await expect(root.getByRole('menu', { name: 'Theme' })).toBeHidden();
+}
+
 export function grid(canvas: Locator): Promise<string> {
   return canvas.evaluate((element: HTMLCanvasElement & { readGrid(): string }) => element.readGrid());
 }

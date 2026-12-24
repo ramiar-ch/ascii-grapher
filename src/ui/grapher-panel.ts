@@ -1,5 +1,5 @@
 import './grapher-panel.css';
-import { contrast, curveColor, parseHex, parseTheme, swatches, themes, type ThemeName } from '../core/theme';
+import { contrast, curveColor, parseHex, swatches, themes, type ThemeName } from '../core/theme';
 import { evaluateConstant } from '../math/compile';
 import type { GrapherScene } from '../scenes/grapher';
 import type { Expression, Slider } from '../scenes/grapher/state';
@@ -58,11 +58,13 @@ interface Row {
 interface SliderRow {
   item: HTMLDivElement;
   range: HTMLInputElement;
+  track: HTMLPreElement;
   output: HTMLSpanElement;
   min: HTMLInputElement;
   max: HTMLInputElement;
   step: HTMLInputElement;
   animate: HTMLInputElement;
+  observer?: ResizeObserver;
 }
 
 export interface GrapherPanel {
@@ -89,11 +91,23 @@ export function mountGrapherPanel(
   const rows = new Map<number, Row>();
   const sliderRows = new Map<string, SliderRow>();
 
-  const toggle = el('button', 'panel-toggle', { type: 'button', 'aria-controls': `${prefix}-body` }, [scene.title]);
-  const playback = el('button', 'panel-button', { type: 'button' }, ['Pause']);
+  const title = scene.title.toUpperCase();
+  const titleBox = el('span', 'title-box', { 'aria-hidden': 'true' }, [
+    `╔${'═'.repeat(title.length + 2)}╗`,
+    '\n',
+    `║ ${title} ║`,
+    '\n',
+    `╚${'═'.repeat(title.length + 2)}╝`,
+  ]);
+  const toggle = el('button', 'panel-toggle', { type: 'button', 'aria-controls': `${prefix}-body` }, [
+    titleBox,
+    el('span', 'title-text', {}, [scene.title]),
+  ]);
+  const playbackLabel = el('span', 'play-label', {}, ['Pause']);
+  const playback = el('button', 'panel-button', { type: 'button' }, [playbackLabel]);
   const reset = el('button', 'panel-button reset', {
     type: 'button', 'aria-label': 'Reset view', title: 'Reset view',
-  }, ['Reset view']);
+  }, [el('span', 'reset-text', {}, ['Reset view']), el('span', 'reset-icon', { 'aria-hidden': 'true' }, ['⟲'])]);
   const help = el('button', 'panel-button help-button', {
     type: 'button', 'aria-label': 'Keyboard shortcuts', 'aria-haspopup': 'dialog', title: 'Keyboard shortcuts',
   }, ['?']);
@@ -101,13 +115,31 @@ export function mountGrapherPanel(
   const list = el('ol', 'expressions');
   const stale = el('div', 'stale-curves');
   const add = el('button', 'add-expression', { type: 'button' }, ['+ Add expression']);
-  const scheme = el('select', 'theme-select', { 'aria-label': 'Theme' }, Object.entries(themes).map(([value, palette]) =>
-    el('option', '', { value }, [palette.name])));
+  const themeNames = Object.keys(themes) as ThemeName[];
+  const themeButton = el('button', 'panel-button theme-button', {
+    type: 'button',
+    'aria-haspopup': 'menu',
+    'aria-expanded': 'false',
+    'aria-controls': `${prefix}-theme-menu`,
+    'aria-label': `Theme: ${themes[state.theme].name}`,
+  }, [el('span', 'theme-name', {}, [themes[state.theme].name]), ' ▾']);
+  const themeName = themeButton.querySelector('.theme-name')!;
+  const themeOptions = themeNames.map((name) => {
+    const option = el('li', 'theme-option', {
+      role: 'menuitemradio', 'aria-checked': 'false', tabindex: '-1',
+    }, [themes[name].name]);
+    option.dataset.name = name;
+    return option;
+  });
+  const menu = el('ul', 'theme-menu', {
+    role: 'menu', id: `${prefix}-theme-menu`, 'aria-label': 'Theme', hidden: '',
+  }, themeOptions);
+  const themePicker = el('span', 'theme-picker', {}, [themeButton, menu]);
   const nextTheme = el('button', 'sheet-only next-theme', {
     type: 'button', 'aria-label': 'Next theme', title: 'Next theme',
   }, ['↻']);
-  const actions = el('div', 'panel-actions', {}, [add, el('label', 'theme-label', {}, [
-    el('span', '', {}, ['Theme']), scheme,
+  const actions = el('div', 'panel-actions', {}, [add, el('span', 'theme-label', {}, [
+    el('span', 'muted', {}, ['theme']), ' ', themePicker,
   ]), nextTheme]);
   const camera = el('div', 'sheet-only camera-controls', { role: 'group', 'aria-label': 'Pan and zoom' });
   for (const { action, label, display } of shortcuts) {
@@ -132,9 +164,12 @@ export function mountGrapherPanel(
   });
   const colors = el('div', 'curve-colours', { role: 'group' }, [...buttons, hex, note]);
   const sliders = el('div', 'sliders');
-  const body = el('div', 'panel-body', { id: `${prefix}-body` }, [list, colors, actions, camera, sliders]);
+  const divider = () => el('div', 'divider', { 'aria-hidden': 'true' });
+  const body = el('div', 'panel-body', { id: `${prefix}-body` }, [
+    list, colors, actions, camera, divider(), sliders,
+  ]);
   const controls = sharing && createSharingControls(prefix, sharing, settings);
-  const foot = el('div', 'panel-foot', {}, controls ? [controls.element] : []);
+  const foot = el('div', 'panel-foot', {}, [divider(), ...(controls ? [controls.element] : [])]);
   const edge = el('span', 'panel-edge', { 'aria-hidden': 'true' });
   edge.textContent = '║\n'.repeat(240);
   const handle = el('div', 'panel-resize', {
@@ -147,11 +182,13 @@ export function mountGrapherPanel(
     'aria-controls': `${prefix}-panel`,
     tabindex: '0',
   });
-  const head = el('div', 'panel-head', {}, [el('h1', '', {}, [toggle]), playback, reset, help]);
+  const headButtons = el('div', 'head-buttons', {}, [playback, reset, help]);
+  const head = el('div', 'panel-head', {}, [el('h1', 'panel-title', {}, [toggle]), headButtons]);
   const panel = el('aside', 'panel', { id: `${prefix}-panel`, 'aria-label': scene.title }, [
-    head, stale, body, foot, edge, handle, dialog,
+    head, stale, divider(), body, foot, edge, handle, dialog,
   ]);
   const sheet = attachSheet(host, panel, head, toggle, body, view?.resize);
+  headButtons.append(head.querySelector('.sheet-size')!);
 
   // Accessing window.localStorage itself can throw in restricted contexts.
   const store = {
@@ -229,7 +266,11 @@ export function mountGrapherPanel(
     displayedTheme = theme;
     displayedSelection = selected?.id;
     displayedColor = selected?.color;
-    scheme.value = theme;
+    themeName.textContent = themes[theme].name;
+    themeButton.setAttribute('aria-label', `Theme: ${themes[theme].name}`);
+    themeOptions.forEach((option) => {
+      option.setAttribute('aria-checked', String(option.dataset.name === theme));
+    });
     colors.hidden = !selected;
     if (!selected) return;
     for (const expression of state.expressions) {
@@ -249,14 +290,69 @@ export function mountGrapherPanel(
     note.textContent = lowContrast
       ? `Low contrast on ${themes[theme].name}. Choose a swatch for better visibility.` : '';
   };
-  scheme.addEventListener('change', () => {
-    const name = parseTheme(scheme.value);
-    if (name) chooseTheme(name);
+  const pickTheme = (name: ThemeName): void => {
+    if (name !== state.theme) chooseTheme(name);
     renderColors();
+  };
+  const onMenuPointerDown = (event: PointerEvent): void => {
+    if (!(event.target instanceof Node && themePicker.contains(event.target))) closeMenu(false);
+  };
+  const openMenu = (): void => {
+    menu.hidden = false;
+    themeButton.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onMenuPointerDown, true);
+    const index = Math.max(0, themeOptions.findIndex((option) => option.dataset.name === state.theme));
+    themeOptions[index]?.focus();
+  };
+  const closeMenu = (refocus = true): void => {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    themeButton.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onMenuPointerDown, true);
+    if (refocus) themeButton.focus();
+  };
+  themeButton.addEventListener('click', () => {
+    if (menu.hidden) openMenu();
+    else closeMenu();
+  });
+  themeButton.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (menu.hidden) openMenu();
+    }
+  });
+  const focusOption = (index: number): void => {
+    themeOptions[(index + themeOptions.length) % themeOptions.length]?.focus();
+  };
+  menu.addEventListener('keydown', (event) => {
+    const index = themeOptions.indexOf(document.activeElement as HTMLLIElement);
+    let handled = true;
+    if (event.key === 'ArrowDown') focusOption(index + 1);
+    else if (event.key === 'ArrowUp') focusOption(index - 1);
+    else if (event.key === 'Home') focusOption(0);
+    else if (event.key === 'End') focusOption(-1);
+    else if ((event.key === 'Enter' || event.key === ' ') && index >= 0) {
+      const name = themeOptions[index]!.dataset.name!;
+      closeMenu();
+      pickTheme(name as ThemeName);
+    } else if (event.key === 'Escape') closeMenu();
+    else if (event.key === 'Tab') closeMenu(false);
+    else handled = false;
+    if (handled) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+  menu.addEventListener('click', (event) => {
+    const option = (event.target as HTMLElement).closest('.theme-option');
+    if (!(option instanceof HTMLLIElement)) return;
+    closeMenu();
+    pickTheme(option.dataset.name as ThemeName);
   });
   const cycleTheme = () => {
-    scheme.selectedIndex = (scheme.selectedIndex + 1) % scheme.options.length;
-    scheme.dispatchEvent(new Event('change'));
+    const index = themeNames.indexOf(state.theme);
+    pickTheme(themeNames[(index + 1) % themeNames.length]!);
   };
   nextTheme.addEventListener('click', cycleTheme);
   const applyHex = (): void => {
@@ -384,6 +480,8 @@ export function mountGrapherPanel(
     const { name } = slider;
     const id = `${prefix}-slider-${name}`;
     const range = el('input', 'slider-range', { type: 'range', id });
+    const track = el('pre', 'slider-track', { 'aria-hidden': 'true' });
+    const probe = el('span', 'char-probe', { 'aria-hidden': 'true' }, ['█']);
     const output = el('span', 'slider-value');
     const animate = el('input', '', { type: 'checkbox', 'aria-label': `animate ${name}` });
     const bound = (label: string) => el('input', 'bound', { ...TEXT_INPUT, 'aria-label': `${name} ${label}` });
@@ -395,16 +493,22 @@ export function mountGrapherPanel(
         el('label', 'slider-name', { for: id }, [name]),
         ' = ',
         output,
-        el('label', 'slider-animate', {}, [animate, ' Animate']),
+        el('label', 'slider-animate', {}, [
+          animate, el('span', 'check', { 'aria-hidden': 'true' }, ['x']), ' animate',
+        ]),
       ]),
-      range,
+      el('div', 'slider-track-wrap', {}, [track, probe, range]),
       el('div', 'slider-bounds', {}, [
         el('label', '', {}, ['min ', min]),
         el('label', '', {}, ['max ', max]),
         el('label', '', {}, ['step ', step]),
       ]),
     ]);
-    const row: SliderRow = { item, range, output, min, max, step, animate };
+    const row: SliderRow = { item, range, track, output, min, max, step, animate };
+    if (typeof ResizeObserver !== 'undefined') {
+      row.observer = new ResizeObserver(() => paintTrack(slider, row));
+      row.observer.observe(track.parentElement!);
+    }
 
     range.addEventListener('input', () => {
       state.setSlider(name, { value: Number(range.value) });
@@ -426,6 +530,23 @@ export function mountGrapherPanel(
     return row;
   };
 
+  const paintTrack = (slider: Slider, row: SliderRow): void => {
+    const wrap = row.track.parentElement!;
+    const probe = wrap.querySelector('.char-probe')!;
+    const cellWidth = probe.getBoundingClientRect().width || 8;
+    const cells = Math.max(5, Math.floor(wrap.getBoundingClientRect().width / cellWidth));
+    const inner = cells - 2;
+    const span = slider.max - slider.min;
+    const fraction = span > 0 ? Math.min(1, Math.max(0, (slider.value - slider.min) / span)) : 0;
+    const thumb = Math.round(fraction * (inner - 1));
+    row.track.replaceChildren(
+      document.createTextNode('['),
+      el('span', 'fill', {}, ['='.repeat(thumb)]),
+      el('span', 'thumb', {}, ['█']),
+      document.createTextNode(`${'-'.repeat(inner - 1 - thumb)}]`),
+    );
+  };
+
   const updateSlider = (slider: Slider, row: SliderRow, bounds = false): void => {
     if (bounds) {
       row.range.min = String(slider.min);
@@ -440,11 +561,13 @@ export function mountGrapherPanel(
     row.output.textContent = slider.value.toFixed(decimalsOf(slider.step)).replace('-', '−');
     row.animate.checked = slider.animate;
     row.item.classList.toggle('animating', slider.animate);
+    paintTrack(slider, row);
   };
 
   const renderSliders = (): void => {
     for (const [name, row] of sliderRows) {
       if (!state.sliders.some((slider) => slider.name === name)) {
+        row.observer?.disconnect();
         row.item.remove();
         sliderRows.delete(name);
       }
@@ -493,7 +616,7 @@ export function mountGrapherPanel(
       controls?.notify('This graph link is invalid or unsupported. Showing the default graph.');
     },
     setPlaying(playing) {
-      playback.textContent = playing ? 'Pause' : 'Play';
+      playbackLabel.textContent = playing ? 'Pause' : 'Play';
     },
     sync() {
       if (state !== scene.state) {
@@ -503,6 +626,7 @@ export function mountGrapherPanel(
         list.replaceChildren();
         sliders.replaceChildren();
         rows.clear();
+        for (const row of sliderRows.values()) row.observer?.disconnect();
         sliderRows.clear();
         renderExpressions();
         renderSliders();
@@ -530,6 +654,8 @@ export function mountGrapherPanel(
       }
     },
     dispose() {
+      closeMenu(false);
+      for (const row of sliderRows.values()) row.observer?.disconnect();
       sheet.dispose();
       panel.remove();
     },

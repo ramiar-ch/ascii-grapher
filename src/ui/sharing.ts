@@ -19,6 +19,7 @@ export function createSharingControls(
   settings: { persist: boolean } = { persist: false },
 ) {
   const toggle = button('Saved graphs');
+  toggle.classList.add('share-toggle');
   const copy = button('Copy link');
   const message = el('div', 'share-message', { 'aria-live': 'polite' });
   const fallback = el('input', 'share-link', { type: 'text', readonly: '', 'aria-label': 'Graph link' });
@@ -29,6 +30,7 @@ export function createSharingControls(
   const cancel = button('Cancel');
   const form = el('form', 'save-form', {}, [name, submit, cancel]);
   const list = el('ul', 'save-list', { 'aria-label': 'Saved graphs' });
+  list.hidden = true;
   const library = el('div', 'save-library', { id: `${prefix}-saves` }, [
     form, el('div', 'save-caption', {}, ['Saved in this browser only.']), list,
   ]);
@@ -43,11 +45,15 @@ export function createSharingControls(
     message.textContent = text;
     fallback.hidden = true;
   };
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   copy.addEventListener('click', async () => {
     const link = actions.link();
     try {
       await navigator.clipboard.writeText(link);
       notify('Link copied.');
+      copy.textContent = 'Copied ✓';
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => { copy.textContent = 'Copy link'; }, 2000);
     } catch {
       notify('Clipboard unavailable. Copy this link instead:');
       fallback.value = link;
@@ -123,6 +129,7 @@ export function createSharingControls(
       return item;
     });
     list.replaceChildren(...items);
+    list.hidden = items.length === 0;
   };
   form.addEventListener('submit', (event) => {
     event.preventDefault();
