@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { grid, loadGraph, openPanel } from './helpers';
+import { grid, loadGraph, openPanel, pickTheme, themeButton } from './helpers';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
@@ -12,7 +12,7 @@ test('a copied link restores the exact paused frame without the theme or local s
   });
   const canvas = await loadGraph(page);
   await button(page, 'Pause').click();
-  await page.getByRole('combobox', { name: 'Theme' }).selectOption('amber');
+  await pickTheme(page, 'Amber');
   await page.getByLabel('animate a').check();
   await field(page, 'a maximum').fill('5');
   await field(page, 'a maximum').blur();
@@ -40,7 +40,7 @@ test('a copied link restores the exact paused frame without the theme or local s
     await other.goto(link!);
     await openPanel(other);
     await expect(button(other, 'Play')).toBeVisible();
-    await expect(other.getByRole('combobox', { name: 'Theme' })).toHaveValue('paper');
+    await expect(themeButton(other)).toHaveAttribute('aria-label', 'Theme: Paper');
     await expect(field(other, 'Expression 2')).toHaveValue('r = 2cos(3θ)');
     await expect(field(other, 'θ to, expression 2')).toHaveValue('pi');
     await expect(field(other, 'Custom hex colour')).toHaveValue('#76C5FF');

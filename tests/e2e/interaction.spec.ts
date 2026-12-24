@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { grid, loadGraph, openPanel } from './helpers';
+import { grid, loadGraph, openPanel, themeButton } from './helpers';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
@@ -8,18 +8,18 @@ test('keyboard actions follow focus and reuse the panel controls', async ({ page
   const canvas = await loadGraph(page);
   await canvas.press('Space');
   await expect(button(page, 'Play')).toBeVisible();
-  const theme = page.getByRole('combobox', { name: 'Theme' });
-  const initial = await theme.inputValue();
+  const theme = themeButton(page);
+  const initial = await theme.getAttribute('aria-label');
   await page.keyboard.press('t');
-  await expect(theme).not.toHaveValue(initial);
-  const chosen = await theme.inputValue();
+  await expect(theme).not.toHaveAttribute('aria-label', initial!);
+  const chosen = await theme.getAttribute('aria-label');
   await page.keyboard.press('n');
   const second = page.getByRole('textbox', { name: 'Expression 2', exact: true });
   await expect(second).toBeFocused();
   await page.keyboard.type('n stl?0+-');
   await expect(second).toHaveValue('n stl?0+-');
   await expect(page.locator('.expression')).toHaveCount(2);
-  await expect(theme).toHaveValue(chosen);
+  await expect(theme).toHaveAttribute('aria-label', chosen!);
   await expect(button(page, 'Play')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(new URL(page.url()).hash).toBe('');
@@ -106,13 +106,13 @@ test('sheet supports all three positions, camera buttons and rotation without lo
     await button(page, 'Reset view').click();
     await expect.poll(() => grid(canvas)).toBe(home);
   }
-  const theme = page.getByRole('combobox', { name: 'Theme' });
-  const previous = await theme.inputValue();
+  const theme = themeButton(page);
+  const previous = await theme.getAttribute('aria-label');
   await button(page, 'Next theme').click();
-  const chosen = await theme.inputValue();
+  const chosen = await theme.getAttribute('aria-label');
   expect(chosen).not.toBe(previous);
   expect(new URL(page.url()).searchParams.has('theme')).toBe(false);
-  expect(await page.evaluate(() => localStorage.getItem('ascii-grapher:theme'))).toBe(chosen);
+  expect(await page.evaluate(() => localStorage.getItem('ascii-grapher:theme'))).toBe(chosen!.replace('Theme: ', '').toLowerCase());
   await button(page, 'Expand sheet').click();
   await expect(panel).toHaveAttribute('data-position', 'full');
   await button(page, 'Saved graphs').click();

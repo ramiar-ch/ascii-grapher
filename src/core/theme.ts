@@ -92,6 +92,7 @@ export function themeVariables(name: ThemeName = 'paper'): Record<string, string
     '--fg': colors.foreground,
     '--grid': colors.grid,
     '--accent': colors.accent,
+    '--muted': colors.label,
     '--font-canvas': theme.fonts.canvas,
     '--font-ui': theme.fonts.ui,
   };

@@ -103,7 +103,8 @@ describe('grapher panel', () => {
     scene.state.remove(second.id);
     panel.sync();
     expect(host.querySelector<HTMLElement>('.curve-colours')!.hidden).toBe(true);
-    expect(host.querySelector('select')!.value).toBe('terminal');
+    expect(host.querySelector('.theme-button')!.getAttribute('aria-label')).toBe('Theme: Terminal');
+    expect(host.querySelector('.theme-option[data-name="terminal"]')!.getAttribute('aria-checked')).toBe('true');
   });
 
   it('keeps disclosure, error and slider references inside their panel', () => {
@@ -291,6 +292,172 @@ describe('grapher panel', () => {
     expect(body.querySelector('.sharing')).toBeNull();
     expect(body.compareDocumentPosition(foot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(foot.querySelector('button[aria-controls$="-saves"]')!.textContent).toBe('Saved graphs');
+  });
+
+  it('renders the title as a three-line box with an accessible text name', () => {
+    const { host } = mount();
+    const box = host.querySelector<HTMLElement>('.title-box')!;
+    const title = 'ASCII GRAPHER';
+    const rules = '═'.repeat(title.length + 2);
+    expect(box.textContent).toBe(`╔${rules}╗\n║ ${title} ║\n╚${rules}╝`);
+    expect(box.getAttribute('aria-hidden')).toBe('true');
+    const toggle = host.querySelector<HTMLButtonElement>('.panel-toggle')!;
+    expect(toggle.querySelector('.title-text')!.textContent).toBe('ASCII Grapher');
+  });
+
+  it('renders a fixed-width Pause label that swaps to Play', () => {
+    const { host, panel } = mount();
+    const playback = host.querySelector<HTMLButtonElement>('.panel-head .panel-button')!;
+    expect(playback.querySelector('.play-label')!.textContent).toBe('Pause');
+    panel.setPlaying(false);
+    expect(playback.querySelector('.play-label')!.textContent).toBe('Play');
+    panel.setPlaying(true);
+    expect(playback.querySelector('.play-label')!.textContent).toBe('Pause');
+  });
+
+  it('drives the theme menu with pointer and keyboard without leaking keys', () => {
+    const { host, scene, panel } = mount();
+    const button = host.querySelector<HTMLButtonElement>('.theme-button')!;
+    const menu = host.querySelector<HTMLElement>('.theme-menu')!;
+    const options = [...host.querySelectorAll<HTMLElement>('.theme-option')];
+    const leaked = vi.fn();
+    host.addEventListener('keydown', leaked);
+
+    expect(menu.hidden).toBe(true);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.getAttribute('aria-label')).toBe('Theme: Paper');
+
+    button.click();
+    expect(menu.hidden).toBe(false);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(options[0]); // Paper is checked
+
+    const down = (key: string) => (document.activeElement as HTMLElement).dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    down('ArrowDown');
+    expect(document.activeElement).toBe(options[1]);
+    down('ArrowDown');
+    down('ArrowDown'); // wraps to first
+    expect(document.activeElement).toBe(options[0]);
+    down('ArrowUp'); // wraps to last
+    expect(document.activeElement).toBe(options[2]);
+    down('Home');
+    expect(document.activeElement).toBe(options[0]);
+    down('End');
+    expect(document.activeElement).toBe(options[2]);
+
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    options[2]!.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(scene.state.theme).toBe('amber');
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-label')).toBe('Theme: Amber');
+    expect(options[2]!.getAttribute('aria-checked')).toBe('true');
+    expect(options[0]!.getAttribute('aria-checked')).toBe('false');
+    expect(leaked).not.toHaveBeenCalled();
+
+    // Reopen with ArrowDown on the button, then Escape.
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(menu.hidden).toBe(false);
+    expect(document.activeElement).toBe(options[2]); // checked item focused
+    options[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(button);
+
+    // Click outside closes without stealing focus.
+    button.click();
+    expect(menu.hidden).toBe(false);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(menu.hidden).toBe(true);
+
+    // T / run('theme') cycles through the same select path.
+    panel.run('theme');
+    expect(scene.state.theme).toBe('paper');
+    expect(button.getAttribute('aria-label')).toBe('Theme: Paper');
+    panel.run('theme');
+    expect(scene.state.theme).toBe('terminal');
+    expect(options[1]!.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('paints an ASCII slider track that tracks value, bounds and width', () => {
+    const rect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) };
+    const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const width = this instanceof HTMLElement && this.classList.contains('char-probe') ? 8
+        : this instanceof HTMLElement && this.classList.contains('slider-track-wrap') ? 96 : 0;
+      return { ...rect, width, height: 0 } as DOMRect;
+    });
+    try {
+      const { host, input } = mount('y = a*x');
+      const track = host.querySelector<HTMLElement>('.slider-track')!;
+      const range = host.querySelector<HTMLInputElement>('input[type=range]')!;
+      // 96px / 8px = 12 cells, 10 inside the brackets; a = 1 in [-10, 10] ≈ fraction 0.55.
+      expect(track.textContent).toBe('[=====█----]');
+      edit(range, '-10', 'input');
+      expect(track.textContent).toBe('[█---------]');
+      edit(range, '10', 'input');
+      expect(track.textContent).toBe('[=========█]');
+      edit(range, '0', 'input');
+      expect(track.textContent).toBe('[=====█----]');
+      edit(input('a minimum'), '-5', 'change');
+      expect(track.textContent).toBe('[===█------]');
+      expect(track.querySelector('.thumb')!.textContent).toBe('█');
+      expect(track.querySelector('.fill')!.textContent).toBe('===');
+      expect(range.getAttribute('aria-hidden')).toBeNull();
+      expect(track.getAttribute('aria-hidden')).toBe('true');
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
+  it('toggles animate through the real checkbox', () => {
+    const { input, host, scene } = mount();
+    const animate = input('animate a');
+    expect(animate.type).toBe('checkbox');
+    expect(host.querySelector('.slider-animate .check')!.getAttribute('aria-hidden')).toBe('true');
+    animate.click();
+    expect(scene.state.sliders[0]!.animate).toBe(true);
+    expect(animate.checked).toBe(true);
+    animate.click();
+    expect(scene.state.sliders[0]!.animate).toBe(false);
+  });
+
+  it('hides the empty saves list and shows it after a save', () => {
+    const { host } = mountSidebar(true);
+    const saved = host.querySelector<HTMLButtonElement>('button[aria-controls$="-saves"]')!;
+    saved.click();
+    const list = host.querySelector<HTMLElement>('.save-list')!;
+    expect(list.hidden).toBe(true);
+    const name = host.querySelector<HTMLInputElement>('.save-name')!;
+    name.value = 'wave';
+    host.querySelector<HTMLFormElement>('.save-form')!.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true }));
+    expect(list.hidden).toBe(false);
+    expect(list.querySelector('.save-item span')!.textContent).toBe('wave');
+  });
+
+  it('shows Copied ✓ for two seconds after a successful copy', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText },
+    });
+    try {
+      const { host } = mountSidebar(false);
+      const copy = host.querySelector<HTMLButtonElement>('.share-bar button[aria-label="Copy link"]')!;
+      copy.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(copy.textContent).toBe('Copied ✓');
+      expect(host.querySelector('.share-message')!.textContent).toBe('Link copied.');
+      await vi.advanceTimersByTimeAsync(1500);
+      copy.click(); // a second click restarts the timer
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(copy.textContent).toBe('Copied ✓');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(copy.textContent).toBe('Copy link');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('connects playback, reset and slider changes to the scene', () => {
